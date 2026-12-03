@@ -3,7 +3,7 @@
 #include "esphome/core/log.h"
 #include "esphome/core/hal.h"
 #include <cstring>
-#include <inttypes.h>   // PRId32 для int32_t
+#include <inttypes.h>   // PRId32, PRIu32 для int32_t/uint32_t
 
 namespace esphome {
 namespace aw9310x {
@@ -14,6 +14,10 @@ static const char *const TAG = "aw9310x";
 #define AW9310X_SLEEP_MODE      2
 #define AW9310X_DEEPSLEEP_MODE  3
 #define AW9310X_CHANNEL_MAX     5
+
+// Официальный AWINIC: AW9310X_DIFF_PROX_MIN/MAX (aw9310x.h)
+static constexpr int32_t DIFF_PROX_MIN = 0;
+static constexpr int32_t DIFF_PROX_MAX = 1000000;
 
 void AW9310XComponent::setup() {
   ESP_LOGCONFIG(TAG, "Setting up AW9310X Touch Sensor...");
@@ -52,6 +56,9 @@ void AW9310XComponent::setup() {
   this->old_mode_ = AW9310X_SLEEP_MODE;
   this->operation_mode_set(AW9310X_ACTIVE_MODE);
 
+  // Дать чипу время на первый цикл сканирования
+  delay(50);
+
   if (this->interrupt_pin_ != nullptr) {
     this->last_interrupt_state_ = this->interrupt_pin_->digital_read();
   }
@@ -68,6 +75,9 @@ void AW9310XComponent::dump_config() {
   }
 
   ESP_LOGCONFIG(TAG, "  Threshold: %" PRId32, this->threshold_);
+  ESP_LOGCONFIG(TAG, "  Release factor: %.2f (off_th = %" PRId32 ")",
+                RELEASE_FACTOR, (int32_t)(this->threshold_ * RELEASE_FACTOR));
+  ESP_LOGCONFIG(TAG, "  Debounce count: %u", (unsigned)DEBOUNCE_COUNT);
   ESP_LOGCONFIG(TAG, "  Enabled Channels:");
   for (auto ch : this->enabled_channels_) {
     ESP_LOGCONFIG(TAG, "    - Channel %d", ch);
@@ -114,6 +124,7 @@ void AW9310XComponent::loop() {
   } else {
     static uint32_t last_poll = 0;
     uint32_t now = millis();
+    // 20 мс -> 50 Гц. Если дребезг остаётся — увеличьте до 50-100 мс.
     if (now - last_poll > 20) {
       last_poll = now;
       poll();
@@ -282,7 +293,19 @@ bool AW9310XComponent::read_diff(int32_t *diff) {
       ESP_LOGW(TAG, "Failed to read diff register for channel %d", i);
       return false;
     }
-    diff[i] = (int32_t)value;
+    int32_t d = (int32_t)value;
+
+    // Валидация: официальный AWINIC ограничивает diff диапазоном
+    // AW9310X_DIFF_PROX_MIN..AW9310X_DIFF_PROX_MAX (0..1000000).
+    // Однако DIFF_CHx — ЗНАКОВОЕ значение, и отрицательный diff нормален
+    // (палец удалился / идёт рекалибровка). Поэтому проверяем только
+    // верхнюю границу и «мусорные» значения (0x41414141 = "AAAA").
+    if (d == 0x41414141 || d > DIFF_PROX_MAX) {
+      ESP_LOGW(TAG, "diff[%u] out of range: raw=0x%08X signed=%" PRId32
+                    " (I2C error?)", i, (unsigned)value, d);
+      return false;  // не обновляем состояние по мусору
+    }
+    diff[i] = d;
     ESP_LOGV(TAG, "diff[%d] raw=0x%08X signed=%" PRId32 " scaled=%" PRId32,
              i, (unsigned)value, diff[i], diff[i] >> 10);
   }
@@ -290,17 +313,45 @@ bool AW9310XComponent::read_diff(int32_t *diff) {
 }
 
 void AW9310XComponent::update_touch_states(int32_t *diff) {
+  const int32_t on_th  = this->threshold_;
+  const int32_t off_th = (int32_t)(this->threshold_ * RELEASE_FACTOR);
+
   for (auto ch : this->enabled_channels_) {
     if (ch >= AW9310X_CHANNEL_MAX || this->touch_sensors_[ch] == nullptr) continue;
 
-    // Порог PROXTH0 задан в тех же единицах, что и DIFF_CHx (100000).
-    bool new_state = (diff[ch] > this->threshold_);
+    // Гистерезис:
+    //   currently touched  -> отпускаем только если diff < off_th
+    //   currently released -> касаемся только если diff > on_th
+    bool want_state;
+    if (this->channel_states_[ch]) {
+      want_state = (diff[ch] >= off_th);
+    } else {
+      want_state = (diff[ch] > on_th);
+    }
 
-    if (new_state != this->channel_states_[ch]) {
-      this->channel_states_[ch] = new_state;
-      this->touch_sensors_[ch]->publish_state(new_state);
-      ESP_LOGD(TAG, "Channel %d %s (diff=%" PRId32 ")",
-               ch, new_state ? "touched" : "released", diff[ch]);
+    // Дебаунс: состояние меняется только если want_state стабильно N циклов.
+    if (want_state == this->channel_states_[ch]) {
+      // Состояние не меняется — сбрасываем ожидание
+      this->channel_debounce_[ch] = 0;
+      this->channel_pending_[ch] = false;
+      continue;
+    }
+
+    if (this->channel_pending_[ch] && this->channel_pending_state_[ch] == want_state) {
+      // Ожидание продолжается — инкрементируем счётчик
+      if (++this->channel_debounce_[ch] >= DEBOUNCE_COUNT) {
+        this->channel_states_[ch] = want_state;
+        this->channel_debounce_[ch] = 0;
+        this->channel_pending_[ch] = false;
+        this->touch_sensors_[ch]->publish_state(want_state);
+        ESP_LOGD(TAG, "Channel %d %s (diff=%" PRId32 ")",
+                 ch, want_state ? "touched" : "released", diff[ch]);
+      }
+    } else {
+      // Новое ожидание (или направление изменилось)
+      this->channel_pending_[ch] = true;
+      this->channel_pending_state_[ch] = want_state;
+      this->channel_debounce_[ch] = 1;
     }
   }
 }
