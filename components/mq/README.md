@@ -17,7 +17,7 @@ https://github.com/miguel5612/MQSensorsLib
 
 
 external_components:
-  source: github://ananyevgv/esphome-components@mq
+  source: github://ananyevgv/esphome-components
   components: [mq]
   refresh: 0s
 
