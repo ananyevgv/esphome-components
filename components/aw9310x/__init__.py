@@ -23,18 +23,16 @@ CONFIG_SCHEMA = cv.Schema({
     cv.GenerateID(): cv.declare_id(AW9310XComponent),
     cv.Optional(CONF_ADDRESS, default=0x12): cv.i2c_address,
     cv.Optional(CONF_INTERRUPT_PIN): pins.gpio_input_pin_schema,
-    cv.Optional(CONF_THRESHOLD, default=50000): cv.int_range(min=1000, max=1000000),
+    # Официальный дефолт AWINIC: PROXTH0_CH_0_1_2_EN = 100000
+    cv.Optional(CONF_THRESHOLD, default=100000): cv.int_range(min=1000, max=1000000),
 }).extend(cv.COMPONENT_SCHEMA).extend(i2c.i2c_device_schema(0x12))
 
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await i2c.register_i2c_device(var, config)
-    
+
     if CONF_INTERRUPT_PIN in config:
         pin = await cg.gpio_pin_expression(config[CONF_INTERRUPT_PIN])
         cg.add(var.set_interrupt_pin(pin))
     cg.add(var.set_threshold(config[CONF_THRESHOLD]))
-    
-    
-
