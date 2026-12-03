@@ -59,6 +59,21 @@ class AW9310XComponent : public Component, public i2c::I2CDevice {
 
   static constexpr uint8_t MAX_CHANNELS = 5;
 
+  // ---- Гистерезис и дебаунс ----
+  // Порог отпускания = threshold_ * RELEASE_FACTOR.
+  // Если threshold_ = 100000, RELEASE_FACTOR = 0.3f -> отпускание при diff < 30000.
+  // Это устраняет дребезг, когда diff колеблется около порога.
+  static constexpr float RELEASE_FACTOR = 0.3f;
+
+  // Состояние меняется только если новое состояние стабильно N циклов подряд.
+  // При polling 20 мс -> 3 * 20 = 60 мс стабильности.
+  // При INTN (быстрые прерывания) можно уменьшить до 2.
+  static constexpr uint8_t DEBOUNCE_COUNT = 3;
+
+  uint8_t channel_debounce_[5] = {0};        // счётчик стабильных циклов
+  bool channel_pending_[5] = {false};        // есть ли ожидающее изменение
+  bool channel_pending_state_[5] = {false};  // какое состояние ожидается
+
   // INTN — open-drain, активный низкий уровень. Idle = high.
   bool last_interrupt_state_{true};
 
