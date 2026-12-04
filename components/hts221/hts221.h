@@ -9,12 +9,12 @@
 namespace esphome {
 namespace hts221 {
 
-class hts221Component : public PollingComponent, public i2c::I2CDevice {
+class HTS221Component : public PollingComponent, public i2c::I2CDevice {
  public:
   void setup() override;
   void update() override;
   void dump_config() override;
- 
+
   void set_temperature_sensor(sensor::Sensor *temperature_sensor) { temperature_sensor_ = temperature_sensor; }
   void set_humidity_sensor(sensor::Sensor *humidity_sensor) { humidity_sensor_ = humidity_sensor; }
 
@@ -22,11 +22,10 @@ class hts221Component : public PollingComponent, public i2c::I2CDevice {
   sensor::Sensor *temperature_sensor_{nullptr};
   sensor::Sensor *humidity_sensor_{nullptr};
 
- enum ErrorCode {
+  enum ErrorCode {
     NONE = 0,
     COMMUNICATION_FAILED,
   } error_code_{NONE};
-
 
  private:
   void read_status();

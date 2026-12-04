@@ -23,7 +23,7 @@ static const uint8_t HTS221_H1_T0_OUT_REG      = 0x3a;
 static const uint8_t HTS221_T0_OUT_REG         = 0x3c;
 static const uint8_t HTS221_T1_OUT_REG         = 0x3e;
 
-void hts221Component::setup() {
+void HTS221Component::setup() {
   ESP_LOGCONFIG(TAG, "Setting up HTS221...");
 
   // Mark as not failed before initializing. Some devices will turn off sensors to save on batteries
@@ -48,7 +48,7 @@ void hts221Component::setup() {
   }
 }
 
-void hts221Component::dump_config() {
+void HTS221Component::dump_config() {
   ESP_LOGCONFIG(TAG, "HTS221:");
   LOG_I2C_DEVICE(this);
   switch (this->error_code_) {
@@ -66,8 +66,7 @@ void hts221Component::dump_config() {
   LOG_SENSOR("  ", "humidity", this->humidity_sensor_);
 }
 
-void hts221Component::update() {
-
+void HTS221Component::update() {
   uint8_t h0rH = 0, h1rH = 0, t0degC0 = 0, t0degC1 = 0, t1degC0 = 0, t1degC1 = 0;
 
   if (!this->read_byte(HTS221_H0_rH_x2_REG, &h0rH) ||
@@ -105,7 +104,7 @@ void hts221Component::update() {
 
   if (this->read_byte(HTS221_H1_T0_OUT_REG, &H1_T0_OUT_L)) {
     if (this->read_byte((HTS221_H1_T0_OUT_REG + 1), &H1_T0_OUT_H)) {
-      h1t0Out = ((H1_T0_OUT_H << 8) | H1_T0_OUT_L);  // Исправлено: было h0t0Out
+      h1t0Out = ((H1_T0_OUT_H << 8) | H1_T0_OUT_L);
     } else {
       ESP_LOGW(TAG, "Error reading H1_T0_OUT_H.");
       return;
@@ -151,8 +150,8 @@ void hts221Component::update() {
   _hts221TemperatureSlope = (t1degC - t0degC) / (8.0 * (t1Out - t0Out));
   _hts221TemperatureZero = (t0degC / 8.0) - _hts221TemperatureSlope * t0Out;
 
-  write_byte(HTS221_CTRL1_REG, 0x84);
-  write_byte(HTS221_CTRL2_REG, 0x01);
+  this->write_byte(HTS221_CTRL1_REG, 0x84);
+  this->write_byte(HTS221_CTRL2_REG, 0x01);
 
   uint8_t tout_L = 0, tout_H = 0, hout_L = 0, hout_H = 0;
   int16_t tout = 0, hout = 0;
@@ -172,7 +171,7 @@ void hts221Component::update() {
 
   float temp = (tout * _hts221TemperatureSlope + _hts221TemperatureZero);
 
-  write_byte(HTS221_CTRL2_REG, 0x01);
+  this->write_byte(HTS221_CTRL2_REG, 0x01);
   if (this->read_byte(HTS221_HUMIDITY_OUT_L_REG, &hout_L)) {
     if (this->read_byte(HTS221_HUMIDITY_OUT_L_REG + 1, &hout_H)) {
       hout = ((hout_H << 8) | hout_L);

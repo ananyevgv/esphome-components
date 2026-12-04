@@ -15,13 +15,12 @@ from esphome.const import (
 DEPENDENCIES = ["i2c"]
 
 hts221_ns = cg.esphome_ns.namespace("hts221")
-hts221Component = hts221_ns.class_("hts221Component", cg.PollingComponent, i2c.I2CDevice)
-
+HTS221Component = hts221_ns.class_("HTS221Component", cg.PollingComponent, i2c.I2CDevice)
 
 CONFIG_SCHEMA = (
     cv.Schema(
         {
-            cv.GenerateID(): cv.declare_id(hts221Component),
+            cv.GenerateID(): cv.declare_id(HTS221Component),
             cv.Optional(CONF_TEMPERATURE): sensor.sensor_schema(
                 unit_of_measurement=UNIT_CELSIUS,
                 accuracy_decimals=2,
