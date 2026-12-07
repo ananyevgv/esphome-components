@@ -13,21 +13,6 @@ external_components:
     
 
 sensor:
-  # Встроенный сенсор АЦП ESPHome
- # - platform: adc
-  #  pin: GPIO34
-   # name: "ADC Raw"
-    #id: adc_raw
-   # update_interval: 30s
-   # attenuation: 12db
-   # unit_of_measurement: "V"
-   # accuracy_decimals: 3
-   # filters:
-   #   - sliding_window_moving_average:
-   #       window_size: 10
-   #       send_every: 1
-    
-  # Компонент мониторинга батареи
   - platform: lilygo_t_battery
     id: battery_monitor
     #sensor: adc_raw
