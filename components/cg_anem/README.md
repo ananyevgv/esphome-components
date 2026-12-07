@@ -108,3 +108,19 @@ sensor:
           window_size: 10
           send_every: 4
 ```
+
+Пример использования действий (сервисов)
+
+```
+button:
+  - platform: template
+    name: "Reset min/max air flow"
+    on_press:
+      - cg_anem.reset_min_max:
+
+  - platform: template
+    name: "Set duct area 122.71 cm²"
+    on_press:
+      - cg_anem.set_duct_area:
+          area: 122.71
+```
