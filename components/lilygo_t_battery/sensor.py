@@ -52,6 +52,10 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
+    # Включаем встроенный IDF-компонент esp_adc
+    from esphome.components.esp32 import include_builtin_idf_component
+    include_builtin_idf_component("esp_adc")
+
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
 
