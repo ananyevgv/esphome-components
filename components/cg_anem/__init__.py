@@ -10,9 +10,12 @@ MULTI_CONF = False
 
 cg_anem_ns = cg.esphome_ns.namespace("cg_anem")
 
-CGAnemComponent = cg_anem_ns.class_(
-    "CGAnemComponent", cg.PollingComponent, i2c.I2CDevice
-)
+# Основной компонент (в C++ класс называется CGAnemComponent)
+CGAnem = cg_anem_ns.class_("CGAnemComponent", cg.PollingComponent, i2c.I2CDevice)
+
+# Обёртки для сенсоров и бинарных сенсоров (в C++ их пока нет — см. примечание ниже)
+CGAnemSensor = cg_anem_ns.class_("CGAnemSensor", cg.PollingComponent)
+CGAnemBinarySensor = cg_anem_ns.class_("CGAnemBinarySensor", cg.PollingComponent)
 
 CONF_CG_ANEM_ID = "cg_anem_id"
 CONF_DUCT_AREA = "duct_area"
@@ -23,7 +26,7 @@ CONF_ENABLE_SLEEP = "enable_sleep"
 CONFIG_SCHEMA = (
     cv.Schema(
         {
-            cv.GenerateID(): cv.declare_id(CGAnemComponent),
+            cv.GenerateID(): cv.declare_id(CGAnem),
             cv.Optional(CONF_DUCT_AREA): cv.float_,
             cv.Optional(CONF_DIAMETER): cv.float_,
             cv.Optional(CONF_SLEEP_PIN): pins.gpio_output_pin_schema,
