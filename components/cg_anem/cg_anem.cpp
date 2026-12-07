@@ -20,6 +20,7 @@ static const uint8_t I2C_REG_TEMP_HOT_H = 0x12;
 static const uint8_t I2C_REG_TEMP_HOT_L = 0x13;
 static const uint8_t I2C_REG_DT_H = 0x14;
 static const uint8_t I2C_REG_DT_L = 0x15;
+static const uint8_t I2C_REG_ADDRESS = 0x20;
 static const uint8_t I2C_REG_WIND_MAX_H = 0x21;
 static const uint8_t I2C_REG_WIND_MAX_L = 0x22;
 static const uint8_t I2C_REG_WIND_MIN_H = 0x23;
@@ -108,7 +109,6 @@ void CGAnemComponent::publish_binary_sensor_state(binary_sensor::BinarySensor *s
   }
 }
 
-// Формула из эталонной библиотеки: 6 * speed * area * 0.06 == speed * area * 0.36
 float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
   if (duct_area_cm2_ <= 0 || wind_speed_mps == ERROR_VALUE) {
     return ERROR_VALUE;
@@ -128,6 +128,22 @@ void CGAnemComponent::reset_min_max() {
   }
 }
 
+void CGAnemComponent::set_i2c_address(uint8_t new_address) {
+  if (new_address <= 0x04 || new_address > 0x75) {
+    ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_address);
+    return;
+  }
+
+  if (!this->write_byte(I2C_REG_ADDRESS, new_address)) {
+    ESP_LOGE(TAG, "Failed to write new I2C address 0x%02X", new_address);
+    return;
+  }
+
+  ESP_LOGI(TAG, "I2C address written to sensor: 0x%02X", new_address);
+  ESP_LOGW(TAG, "Address change takes effect after power cycle. "
+                "Update 'address:' in YAML to 0x%02X and reflash ESP.", new_address);
+}
+
 void CGAnemComponent::read_status() {
   uint8_t status = 0;
   if (!this->read_byte(I2C_REG_STATUS, &status)) {
@@ -142,9 +158,14 @@ void CGAnemComponent::read_status() {
   publish_binary_sensor_state(status_incorrect_taring_range_binary_sensor_,
                               (status & STATUS_INCORRECT_TARING_RANGE) != 0);
 
-  if (status & STATUS_UNSTEADY_PROCESS) {
-    ESP_LOGW(TAG, "Sensor is in unsteady process - measurements may be stale");
+  // Логируем только при смене состояния, чтобы не спамить
+  bool unsteady = (status & STATUS_UNSTEADY_PROCESS) != 0;
+  if (unsteady && !last_unsteady_) {
+    ESP_LOGW(TAG, "Sensor entered unsteady process - measurements may be stale");
+  } else if (!unsteady && last_unsteady_) {
+    ESP_LOGI(TAG, "Sensor left unsteady process - measurements are ready");
   }
+  last_unsteady_ = unsteady;
 }
 
 bool CGAnemComponent::read_data() {
