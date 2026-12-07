@@ -9,7 +9,7 @@ MULTI_CONF = False
 
 cg_anem_ns = cg.esphome_ns.namespace("cg_anem")
 
-CGAnem = cg_anem_ns.class_("CGAnem", cg.Component, i2c.I2CDevice)
+CGAnem = cg_anem_ns.class_("CGAnem", cg.PollingComponent, i2c.I2CDevice)
 CGAnemSensor = cg_anem_ns.class_("CGAnemSensor", cg.PollingComponent)
 CGAnemBinarySensor = cg_anem_ns.class_("CGAnemBinarySensor", cg.PollingComponent)
 
@@ -23,7 +23,7 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_DUCT_AREA, default=0.0): cv.float_,
         }
     )
-    .extend(cv.COMPONENT_SCHEMA)
+    .extend(cv.polling_component_schema("10s"))
     .extend(i2c.i2c_device_schema(0x11))
 )
 
