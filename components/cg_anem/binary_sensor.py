@@ -17,11 +17,18 @@ STATUS_MAP = {
     CONF_STATUS_WDT: "WDT",
 }
 
+
+def cg_anem_binary_sensor_schema(**kwargs):
+    return binary_sensor.binary_sensor_schema(**kwargs).extend(
+        {cv.GenerateID(): cv.declare_id(CGAnemBinarySensor)}
+    )
+
+
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(CONF_CG_ANEM_ID): cv.use_id(CGAnem),
         **{
-            cv.Optional(k): binary_sensor.binary_sensor_schema()
+            cv.Optional(k): cg_anem_binary_sensor_schema()
             for k in STATUS_MAP
         },
     }
@@ -36,4 +43,3 @@ async def to_code(config):
             status_enum = cg.RawExpression(f"cg_anem::CGAnemStatus::{enum_name}")
             var = cg.new_Pvariable(conf[CONF_ID], parent, status_enum)
             await binary_sensor.register_binary_sensor(var, conf)
-            # ВАЖНО: cg.register_component(var, conf) здесь НЕ вызывается.
