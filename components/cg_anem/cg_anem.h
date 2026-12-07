@@ -19,12 +19,10 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   float get_setup_priority() const override { return setup_priority::DATA; }
 
   // --- Настройка площади сечения ---
-  // Явная площадь в см² (как в эталонной библиотеке)
   void set_duct_area(float area_cm2) {
     duct_area_cm2_ = area_cm2;
     diameter_mm_ = -1.0f;
   }
-  // Альтернатива: диаметр в мм, площадь считается автоматически
   void set_diameter(float diameter_mm) {
     diameter_mm_ = diameter_mm;
     if (diameter_mm_ > 0) {
@@ -56,7 +54,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   void set_status_incorrect_taring_binary_sensor(binary_sensor::BinarySensor *s) { status_incorrect_taring_binary_sensor_ = s; }
   void set_status_incorrect_taring_range_binary_sensor(binary_sensor::BinarySensor *s) { status_incorrect_taring_range_binary_sensor_ = s; }
 
-  // Публичные методы для действий
+  // Публичные методы для действий — вызываются ТОЛЬКО через automation
   void reset_min_max();
   void set_i2c_address(uint8_t new_addr);
 
