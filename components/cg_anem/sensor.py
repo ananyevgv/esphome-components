@@ -23,7 +23,6 @@ CONF_MIN_FLOW = "min_flow"
 CONF_MAX_FLOW = "max_flow"
 CONF_CONSUMPTION = "consumption"
 
-# Имена должны совпадать с enum CGAnemField в cg_anem.h
 FIELD_MAP = {
     CONF_AIR_FLOW: "AIR_FLOW",
     CONF_AMBIENT_TEMPERATURE: "AMBIENT_TEMPERATURE",
@@ -57,8 +56,12 @@ SENSOR_SCHEMAS = {
     CONF_HEAT_POWER: sensor.sensor_schema(
         unit_of_measurement=UNIT_WATT, accuracy_decimals=1
     ),
-    CONF_MIN_FLOW: sensor.sensor_schema(unit_of_measurement="m/s", accuracy_decimals=1),
-    CONF_MAX_FLOW: sensor.sensor_schema(unit_of_measurement="m/s", accuracy_decimals=1),
+    CONF_MIN_FLOW: sensor.sensor_schema(
+        unit_of_measurement="m/s", accuracy_decimals=1
+    ),
+    CONF_MAX_FLOW: sensor.sensor_schema(
+        unit_of_measurement="m/s", accuracy_decimals=1
+    ),
     CONF_CONSUMPTION: sensor.sensor_schema(accuracy_decimals=1),
 }
 
@@ -78,8 +81,4 @@ async def to_code(config):
             field_enum = cg.RawExpression(f"cg_anem::CGAnemField::{enum_name}")
             var = cg.new_Pvariable(conf[CONF_ID], parent, field_enum)
             await sensor.register_sensor(var, conf)
-            await cg.register_component(var, conf)
-    await cg.register_parented(var, config[CONF_ID])
-    templ = await cg.templatable(config["address"], args, cg.uint8)
-    cg.add(var.set_address(templ))
-    return var
+
