@@ -4,7 +4,7 @@
 #include "esphome/components/i2c/i2c.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
-#include "esphome/components/gpio/gpio.h"
+#include "esphome/core/gpio.h"
 
 namespace esphome {
 namespace cg_anem {
