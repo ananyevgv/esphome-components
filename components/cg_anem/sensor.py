@@ -34,35 +34,43 @@ FIELD_MAP = {
     CONF_CONSUMPTION: "CONSUMPTION",
 }
 
+
+def cg_anem_sensor_schema(**kwargs):
+    # Явно объявляем ID как CGAnemSensor, а не sensor::Sensor
+    return sensor.sensor_schema(**kwargs).extend(
+        {cv.GenerateID(): cv.declare_id(CGAnemSensor)}
+    )
+
+
 SENSOR_SCHEMAS = {
-    CONF_AIR_FLOW: sensor.sensor_schema(
+    CONF_AIR_FLOW: cg_anem_sensor_schema(
         unit_of_measurement="m/s", accuracy_decimals=1, icon="mdi:weather-windy"
     ),
-    CONF_AMBIENT_TEMPERATURE: sensor.sensor_schema(
+    CONF_AMBIENT_TEMPERATURE: cg_anem_sensor_schema(
         unit_of_measurement=UNIT_CELSIUS,
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_TEMPERATURE,
     ),
-    CONF_HOTEND_TEMPERATURE: sensor.sensor_schema(
+    CONF_HOTEND_TEMPERATURE: cg_anem_sensor_schema(
         unit_of_measurement=UNIT_CELSIUS,
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_TEMPERATURE,
     ),
-    CONF_VOLTAGE: sensor.sensor_schema(
+    CONF_VOLTAGE: cg_anem_sensor_schema(
         unit_of_measurement=UNIT_VOLT,
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_VOLTAGE,
     ),
-    CONF_HEAT_POWER: sensor.sensor_schema(
+    CONF_HEAT_POWER: cg_anem_sensor_schema(
         unit_of_measurement=UNIT_WATT, accuracy_decimals=1
     ),
-    CONF_MIN_FLOW: sensor.sensor_schema(
+    CONF_MIN_FLOW: cg_anem_sensor_schema(
         unit_of_measurement="m/s", accuracy_decimals=1
     ),
-    CONF_MAX_FLOW: sensor.sensor_schema(
+    CONF_MAX_FLOW: cg_anem_sensor_schema(
         unit_of_measurement="m/s", accuracy_decimals=1
     ),
-    CONF_CONSUMPTION: sensor.sensor_schema(accuracy_decimals=1),
+    CONF_CONSUMPTION: cg_anem_sensor_schema(accuracy_decimals=1),
 }
 
 CONFIG_SCHEMA = cv.Schema(
