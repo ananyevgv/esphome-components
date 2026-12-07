@@ -1,55 +1,47 @@
-##### Copy file esphome/packages and add config: ##################################
-#packages:
-#  cg_anem: !include 
-#    file: packages/cg_anem.yaml
-#    vars:
-#      air_duct: 91.6 # 91.6 = расчитанное сечение воздуховода 108мм где стоит анемометр в метрах сантиметрах 122.71 для 125
-##################################################################################
-# add 
-#time:
-#  - platform: .....
-#i2c:
-#  sda:
-#  scl: 
-##################################################################################
-
 external_components:
-  - source: github://ananyevgv/esphome-components/
-    components: [ cg_anem ]
-    refresh: 0s
+  - source:
+      type: local
+      path: components
 
-#  - source: my_components
- #   components: [ cg_anem ]
- #   refresh: 0s
 i2c:
-  frequency: 10kHz
+  sda: GPIO4
+  scl: GPIO5
+  scan: true
+
+cg_anem:
+  id: my_anemometer
+  address: 0x11
+  duct_area: 0.01
+  update_interval: 10s
 
 sensor:
   - platform: cg_anem
-    duct: $air_duct
-    air_consumption:
-      name: "Air consumption"
-      id: air
+    cg_anem_id: my_anemometer
+    update_interval: 10s
+    air_flow:
+      name: "Расход воздуха"
     ambient_temperature:
-      name: "Ambient temperature"
+      name: "Температура окружающей среды"
     hotend_temperature:
-      name: "Hotend temperature"
+      name: "Температура горячего спая"
+    voltage:
+      name: "Напряжение питания"
     heat_power:
-      name: "Heat power"
-    air_flow_rate:
-      name: "Air flow rate"
-    firmware_version:
-      name: "Firmware version"
-    min_air_flow_rate:
-      name: "Min air flow rate"
-    max_air_flow_rate:
-      name: "Max air flow rate"
-    address: 0x11
-    update_interval: 1s
-  - platform: total_daily_energy
-    name: 'Total Daily Air'
-    power_id: air
-    unit_of_measurement: 'm³'
-    state_class: total_increasing
-    device_class: volume
-    accuracy_decimals: 3
+      name: "Мощность нагрева"
+    min_flow:
+      name: "Минимальный расход"
+    max_flow:
+      name: "Максимальный расход"
+    consumption:
+      name: "Потребление воздуха"
+
+binary_sensor:
+  - platform: cg_anem
+    cg_anem_id: my_anemometer
+    update_interval: 10s
+    status_up:
+      name: "Статус UP"
+    status_ov:
+      name: "Перегрузка по напряжению"
+    status_wdt:
+      name: "Watchdog"
