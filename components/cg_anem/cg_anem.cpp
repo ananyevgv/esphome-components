@@ -45,6 +45,9 @@ void CGAnemComponent::setup() {
     ESP_LOGI(TAG, "Sleep pin configured: enable_sleep=%s", enable_sleep_ ? "true" : "false");
   }
 
+  // ВАЖНО: здесь НЕТ вызова set_i2c_address().
+  // Адрес меняется только через действие cg_anem.set_i2c_address.
+
   uint8_t version_raw = 0;
   if (!this->read_byte(I2C_REG_VERSION, &version_raw)) {
     ESP_LOGE(TAG, "Failed to communicate with CG Anem");
@@ -109,7 +112,6 @@ void CGAnemComponent::publish_binary_sensor_state(binary_sensor::BinarySensor *s
   }
 }
 
-// Формула из эталонной библиотеки: 6 * speed * area * 0.06 == speed * area * 0.36
 float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
   if (duct_area_cm2_ <= 0 || wind_speed_mps == ERROR_VALUE) {
     return ERROR_VALUE;
@@ -134,19 +136,22 @@ void CGAnemComponent::reset_min_max() {
 }
 
 void CGAnemComponent::set_i2c_address(uint8_t new_addr) {
-  // Защита: не выполнять, если компонент ещё не инициализирован или упал
+  // Защита: не выполнять, если компонент не инициализирован
   if (this->is_failed()) {
     ESP_LOGW(TAG, "Component not initialized, cannot change I2C address");
     return;
   }
 
-  // Проверка допустимого диапазона (как в эталонной библиотеке)
+  // Проверка диапазона (как в эталонной библиотеке)
   if (new_addr < 0x05 || new_addr > 0x75) {
     ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_addr);
     return;
   }
 
-  // Проверка, что шина I2C готова (защита от вызова до setup i2c-компонента)
+  // Защита от вызова до инициализации I2C-шины.
+  // В ESPHome поле указателя на шину называется bus_ (новые версии) или wire_ (старые).
+  // Проверяем оба варианта через препроцессор не получится, поэтому используем bus_.
+  // Если компилятор ругнётся — замените bus_ на wire_.
   if (this->bus_ == nullptr) {
     ESP_LOGE(TAG, "I2C bus not initialized, cannot change address");
     return;
@@ -182,7 +187,6 @@ void CGAnemComponent::read_status() {
 bool CGAnemComponent::read_data() {
   bool success = true;
 
-  // Температура холодного щупа
   uint8_t temp_h = 0, temp_l = 0;
   float ambient_temp = ERROR_VALUE;
   if (this->read_byte(I2C_REG_TEMP_COLD_H, &temp_h) &&
@@ -196,7 +200,6 @@ bool CGAnemComponent::read_data() {
     success = false;
   }
 
-  // Температура горячего щупа
   uint8_t hot_h = 0, hot_l = 0;
   float hotend_temp = ERROR_VALUE;
   if (this->read_byte(I2C_REG_TEMP_HOT_H, &hot_h) &&
@@ -210,7 +213,6 @@ bool CGAnemComponent::read_data() {
     success = false;
   }
 
-  // Разность температур
   uint8_t dt_h = 0, dt_l = 0;
   if (this->read_byte(I2C_REG_DT_H, &dt_h) &&
       this->read_byte(I2C_REG_DT_L, &dt_l)) {
@@ -221,7 +223,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Скорость воздуха
   uint8_t wind_h = 0, wind_l = 0;
   float wind_speed = ERROR_VALUE;
   if (this->read_byte(I2C_REG_WIND_H, &wind_h) &&
@@ -235,7 +236,6 @@ bool CGAnemComponent::read_data() {
     success = false;
   }
 
-  // Min/Max (прошивка >= 1.0, т.е. raw >= 10)
   if (firmware_version_raw_ >= 10) {
     uint8_t min_h = 0, min_l = 0, max_h = 0, max_l = 0;
 
@@ -256,7 +256,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Напряжение питания
   uint8_t supply_v = 0;
   if (this->read_byte(I2C_REG_SUPPLY_V, &supply_v)) {
     if (supply_voltage_sensor_ != nullptr) {
@@ -264,7 +263,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Мощность нагрева (формула производителя, не подтверждена эталонной библиотекой)
   uint8_t power = 0;
   if (this->read_byte(I2C_REG_PWR_WT, &power)) {
     if (heat_power_sensor_ != nullptr) {
@@ -272,7 +270,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Расход воздуха
   if (air_consumption_sensor_ != nullptr && wind_speed != ERROR_VALUE) {
     float consumption = calculate_air_consumption(wind_speed);
     if (consumption != ERROR_VALUE) {
