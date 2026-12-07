@@ -6,6 +6,7 @@ namespace cg_anem {
 
 static const char *const TAG = "cg_anem.sensor";
 
+// Регистры устройства
 static const uint8_t I2C_REG_VERSION = 0x04;
 static const uint8_t I2C_REG_WHO_I_AM = 0x05;
 static const uint8_t I2C_REG_STATUS = 0x06;
@@ -26,6 +27,7 @@ static const uint8_t I2C_REG_WIND_MIN_H = 0x23;
 static const uint8_t I2C_REG_WIND_MIN_L = 0x24;
 static const uint8_t I2C_REG_RESET_WIND = 0x25;
 
+// Биты статуса
 static const uint8_t STATUS_UNSTEADY_PROCESS = 0x01;
 static const uint8_t STATUS_OVERVOLTAGE = 0x02;
 static const uint8_t STATUS_WATCHDOG_TIMER = 0x20;
@@ -107,6 +109,7 @@ void CGAnemComponent::publish_binary_sensor_state(binary_sensor::BinarySensor *s
   }
 }
 
+// Формула из эталонной библиотеки: 6 * speed * area * 0.06 == speed * area * 0.36
 float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
   if (duct_area_cm2_ <= 0 || wind_speed_mps == ERROR_VALUE) {
     return ERROR_VALUE;
@@ -115,10 +118,6 @@ float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
 }
 
 void CGAnemComponent::reset_min_max() {
-  if (this->is_failed()) {
-    ESP_LOGW(TAG, "Component not initialized, cannot reset min/max");
-    return;
-  }
   if (firmware_version_raw_ >= 10) {
     if (!this->write_byte(I2C_REG_RESET_WIND, 0x01)) {
       ESP_LOGW(TAG, "Failed to reset min/max values");
@@ -130,24 +129,17 @@ void CGAnemComponent::reset_min_max() {
   }
 }
 
+// Вызывается ТОЛЬКО из SetI2CAddressAction::play(),
+// то есть только по явному требованию (кнопка / сервис).
 void CGAnemComponent::set_i2c_address(uint8_t new_addr) {
-  // Вызывается ТОЛЬКО из SetI2CAddressAction::play() — то есть только
-  // при нажатии кнопки в YAML. При загрузке этот метод не вызывается.
-  if (this->is_failed()) {
-    ESP_LOGW(TAG, "Component not initialized, cannot change I2C address");
-    return;
-  }
-
   if (new_addr < 0x05 || new_addr > 0x75) {
     ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_addr);
     return;
   }
-
   if (!this->write_byte(I2C_REG_ADDRESS, new_addr)) {
     ESP_LOGW(TAG, "Failed to write new I2C address 0x%02X", new_addr);
     return;
   }
-
   ESP_LOGI(TAG, "I2C address changed to 0x%02X. Update config and reboot.", new_addr);
 }
 
