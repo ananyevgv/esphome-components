@@ -309,7 +309,6 @@ async def reset_min_max_to_code(config, action_id, template_arg, args):
         },
         key="address",
     ),
-    synchronous=True,
 )
 async def set_i2c_address_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
