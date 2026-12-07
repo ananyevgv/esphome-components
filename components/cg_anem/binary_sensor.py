@@ -36,4 +36,4 @@ async def to_code(config):
             status_enum = cg.RawExpression(f"cg_anem::CGAnemStatus::{enum_name}")
             var = cg.new_Pvariable(conf[CONF_ID], parent, status_enum)
             await binary_sensor.register_binary_sensor(var, conf)
-            await cg.register_component(var, conf)
+            # ВАЖНО: cg.register_component(var, conf) здесь НЕ вызывается.
