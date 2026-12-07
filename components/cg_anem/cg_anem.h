@@ -19,12 +19,10 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   float get_setup_priority() const override { return setup_priority::DATA; }
 
   // --- Настройка площади сечения ---
-  // Явная площадь в см² (как в эталонной библиотеке)
   void set_duct_area(float area_cm2) {
     duct_area_cm2_ = area_cm2;
     diameter_mm_ = -1.0f;
   }
-  // Альтернатива: диаметр в мм, площадь считается автоматически
   void set_diameter(float diameter_mm) {
     diameter_mm_ = diameter_mm;
     if (diameter_mm_ > 0) {
@@ -58,6 +56,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
 
   // Публичные методы для действий
   void reset_min_max();
+  void set_i2c_address(uint8_t new_address);
 
  protected:
   sensor::Sensor *ambient_temperature_sensor_{nullptr};
@@ -85,6 +84,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   float duct_area_cm2_{-1.0f};
   float firmware_version_{0.0f};
   uint8_t firmware_version_raw_{0};
+  bool last_unsteady_{false};    // для лога только при смене состояния
 
  private:
   void read_status();
@@ -93,6 +93,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   float calculate_air_consumption(float wind_speed_mps);
 };
 
+// ---- Действия ----
 
 template<typename... Ts>
 class SetDuctAreaAction : public Action<Ts...>, public Parented<CGAnemComponent> {
@@ -105,6 +106,13 @@ template<typename... Ts>
 class ResetMinMaxAction : public Action<Ts...>, public Parented<CGAnemComponent> {
  public:
   void play(Ts... x) override { this->parent_->reset_min_max(); }
+};
+
+template<typename... Ts>
+class SetI2CAddressAction : public Action<Ts...>, public Parented<CGAnemComponent> {
+ public:
+  TEMPLATABLE_VALUE(uint8_t, address)
+  void play(Ts... x) override { this->parent_->set_i2c_address(this->address_.value(x...)); }
 };
 
 }  // namespace cg_anem
