@@ -2,7 +2,6 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor
 from esphome.const import (
-    CONF_ID,
     UNIT_CELSIUS,
     UNIT_VOLT,
     UNIT_WATT,
@@ -10,67 +9,80 @@ from esphome.const import (
     DEVICE_CLASS_VOLTAGE,
 )
 
-from . import cg_anem_ns, CGAnem, CGAnemSensor, CONF_CG_ANEM_ID
+from . import CGAnem, CONF_CG_ANEM_ID
 
 DEPENDENCIES = ["cg_anem"]
 
-CONF_AIR_FLOW = "air_flow"
 CONF_AMBIENT_TEMPERATURE = "ambient_temperature"
 CONF_HOTEND_TEMPERATURE = "hotend_temperature"
-CONF_VOLTAGE = "voltage"
+CONF_TEMPERATURE_DIFFERENCE = "temperature_difference"
 CONF_HEAT_POWER = "heat_power"
-CONF_MIN_FLOW = "min_flow"
-CONF_MAX_FLOW = "max_flow"
-CONF_CONSUMPTION = "consumption"
-
-FIELD_MAP = {
-    CONF_AIR_FLOW: "AIR_FLOW",
-    CONF_AMBIENT_TEMPERATURE: "AMBIENT_TEMPERATURE",
-    CONF_HOTEND_TEMPERATURE: "HOTEND_TEMPERATURE",
-    CONF_VOLTAGE: "VOLTAGE",
-    CONF_HEAT_POWER: "HEAT_POWER",
-    CONF_MIN_FLOW: "MIN_FLOW",
-    CONF_MAX_FLOW: "MAX_FLOW",
-    CONF_CONSUMPTION: "CONSUMPTION",
-}
-
-
-def cg_anem_sensor_schema(**kwargs):
-    # Явно объявляем ID как CGAnemSensor, а не sensor::Sensor
-    return sensor.sensor_schema(**kwargs).extend(
-        {cv.GenerateID(): cv.declare_id(CGAnemSensor)}
-    )
-
+CONF_AIR_FLOW_RATE = "air_flow_rate"
+CONF_AIR_CONSUMPTION = "air_consumption"
+CONF_MIN_AIR_FLOW_RATE = "min_air_flow_rate"
+CONF_MAX_AIR_FLOW_RATE = "max_air_flow_rate"
+CONF_SUPPLY_VOLTAGE = "supply_voltage"
+CONF_FIRMWARE_VERSION = "firmware_version"
+CONF_DUCT_AREA_SENSOR = "duct_area_sensor"
 
 SENSOR_SCHEMAS = {
-    CONF_AIR_FLOW: cg_anem_sensor_schema(
-        unit_of_measurement="m/s", accuracy_decimals=1, icon="mdi:weather-windy"
-    ),
-    CONF_AMBIENT_TEMPERATURE: cg_anem_sensor_schema(
+    CONF_AMBIENT_TEMPERATURE: sensor.sensor_schema(
         unit_of_measurement=UNIT_CELSIUS,
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_TEMPERATURE,
     ),
-    CONF_HOTEND_TEMPERATURE: cg_anem_sensor_schema(
+    CONF_HOTEND_TEMPERATURE: sensor.sensor_schema(
         unit_of_measurement=UNIT_CELSIUS,
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_TEMPERATURE,
     ),
-    CONF_VOLTAGE: cg_anem_sensor_schema(
+    CONF_TEMPERATURE_DIFFERENCE: sensor.sensor_schema(
+        unit_of_measurement=UNIT_CELSIUS,
+        accuracy_decimals=1,
+        device_class=DEVICE_CLASS_TEMPERATURE,
+    ),
+    CONF_HEAT_POWER: sensor.sensor_schema(
+        unit_of_measurement=UNIT_WATT,
+        accuracy_decimals=1,
+    ),
+    CONF_AIR_FLOW_RATE: sensor.sensor_schema(
+        unit_of_measurement="m/s",
+        accuracy_decimals=1,
+        icon="mdi:weather-windy",
+    ),
+    CONF_AIR_CONSUMPTION: sensor.sensor_schema(accuracy_decimals=1),
+    CONF_MIN_AIR_FLOW_RATE: sensor.sensor_schema(
+        unit_of_measurement="m/s",
+        accuracy_decimals=1,
+    ),
+    CONF_MAX_AIR_FLOW_RATE: sensor.sensor_schema(
+        unit_of_measurement="m/s",
+        accuracy_decimals=1,
+    ),
+    CONF_SUPPLY_VOLTAGE: sensor.sensor_schema(
         unit_of_measurement=UNIT_VOLT,
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_VOLTAGE,
     ),
-    CONF_HEAT_POWER: cg_anem_sensor_schema(
-        unit_of_measurement=UNIT_WATT, accuracy_decimals=1
+    CONF_FIRMWARE_VERSION: sensor.sensor_schema(accuracy_decimals=1),
+    CONF_DUCT_AREA_SENSOR: sensor.sensor_schema(
+        unit_of_measurement="cm²",
+        accuracy_decimals=2,
     ),
-    CONF_MIN_FLOW: cg_anem_sensor_schema(
-        unit_of_measurement="m/s", accuracy_decimals=1
-    ),
-    CONF_MAX_FLOW: cg_anem_sensor_schema(
-        unit_of_measurement="m/s", accuracy_decimals=1
-    ),
-    CONF_CONSUMPTION: cg_anem_sensor_schema(accuracy_decimals=1),
+}
+
+SETTER_MAP = {
+    CONF_AMBIENT_TEMPERATURE: "set_ambient_temperature_sensor",
+    CONF_HOTEND_TEMPERATURE: "set_hotend_temperature_sensor",
+    CONF_TEMPERATURE_DIFFERENCE: "set_temperature_difference_sensor",
+    CONF_HEAT_POWER: "set_heat_power_sensor",
+    CONF_AIR_FLOW_RATE: "set_air_flow_rate_sensor",
+    CONF_AIR_CONSUMPTION: "set_air_consumption_sensor",
+    CONF_MIN_AIR_FLOW_RATE: "set_min_air_flow_rate_sensor",
+    CONF_MAX_AIR_FLOW_RATE: "set_max_air_flow_rate_sensor",
+    CONF_SUPPLY_VOLTAGE: "set_supply_voltage_sensor",
+    CONF_FIRMWARE_VERSION: "set_firmware_version_sensor",
+    CONF_DUCT_AREA_SENSOR: "set_duct_area_sensor",
 }
 
 CONFIG_SCHEMA = cv.Schema(
@@ -83,10 +95,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 async def to_code(config):
     parent = await cg.get_variable(config[CONF_CG_ANEM_ID])
-    for key, enum_name in FIELD_MAP.items():
+    for key, setter in SETTER_MAP.items():
         if key in config:
-            conf = config[key]
-            field_enum = cg.RawExpression(f"cg_anem::CGAnemField::{enum_name}")
-            var = cg.new_Pvariable(conf[CONF_ID], parent, field_enum)
-            await sensor.register_sensor(var, conf)
-
+            sens = await sensor.new_sensor(config[key])
+            cg.add(getattr(parent, setter)(sens))
