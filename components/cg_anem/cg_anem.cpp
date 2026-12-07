@@ -6,7 +6,6 @@ namespace cg_anem {
 
 static const char *const TAG = "cg_anem.sensor";
 
-// Регистры устройства
 static const uint8_t I2C_REG_VERSION = 0x04;
 static const uint8_t I2C_REG_WHO_I_AM = 0x05;
 static const uint8_t I2C_REG_STATUS = 0x06;
@@ -27,7 +26,6 @@ static const uint8_t I2C_REG_WIND_MIN_H = 0x23;
 static const uint8_t I2C_REG_WIND_MIN_L = 0x24;
 static const uint8_t I2C_REG_RESET_WIND = 0x25;
 
-// Биты статуса
 static const uint8_t STATUS_UNSTEADY_PROCESS = 0x01;
 static const uint8_t STATUS_OVERVOLTAGE = 0x02;
 static const uint8_t STATUS_WATCHDOG_TIMER = 0x20;
@@ -44,9 +42,6 @@ void CGAnemComponent::setup() {
     sleep_pin_->digital_write(enable_sleep_);
     ESP_LOGI(TAG, "Sleep pin configured: enable_sleep=%s", enable_sleep_ ? "true" : "false");
   }
-
-  // ВАЖНО: здесь НЕТ вызова set_i2c_address().
-  // Адрес меняется только через действие cg_anem.set_i2c_address.
 
   uint8_t version_raw = 0;
   if (!this->read_byte(I2C_REG_VERSION, &version_raw)) {
@@ -135,29 +130,40 @@ void CGAnemComponent::reset_min_max() {
   }
 }
 
+// Запись адреса напрямую через шину, без вызова write_byte(),
+// который внутри I2CDevice может дернуть TwoWire::begin() и упасть,
+// если шина ещё не инициализирована.
+bool CGAnemComponent::write_address_directly(uint8_t new_addr) {
+  if (this->bus_ == nullptr) {
+    ESP_LOGE(TAG, "I2C bus pointer is null");
+    return false;
+  }
+  // Формируем пакет: [регистр 0x20][новый адрес]
+  uint8_t data[2] = {I2C_REG_ADDRESS, new_addr};
+  // Используем write() шины, который не переинициализирует пины/частоту
+  auto err = this->bus_->write(this->address_, data, 2);
+  if (err != i2c::ERROR_OK) {
+    ESP_LOGW(TAG, "I2C write failed, error=%d", (int) err);
+    return false;
+  }
+  return true;
+}
+
 void CGAnemComponent::set_i2c_address(uint8_t new_addr) {
-  // Защита: не выполнять, если компонент не инициализирован
+  // 1. Компонент должен быть инициализирован
   if (this->is_failed()) {
     ESP_LOGW(TAG, "Component not initialized, cannot change I2C address");
     return;
   }
 
-  // Проверка диапазона (как в эталонной библиотеке)
+  // 2. Диапазон адресов как в эталонной библиотеке
   if (new_addr < 0x05 || new_addr > 0x75) {
     ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_addr);
     return;
   }
 
-  // Защита от вызова до инициализации I2C-шины.
-  // В ESPHome поле указателя на шину называется bus_ (новые версии) или wire_ (старые).
-  // Проверяем оба варианта через препроцессор не получится, поэтому используем bus_.
-  // Если компилятор ругнётся — замените bus_ на wire_.
-  if (this->bus_ == nullptr) {
-    ESP_LOGE(TAG, "I2C bus not initialized, cannot change address");
-    return;
-  }
-
-  if (!this->write_byte(I2C_REG_ADDRESS, new_addr)) {
+  // 3. Прямая запись через шину (без write_byte())
+  if (!this->write_address_directly(new_addr)) {
     ESP_LOGW(TAG, "Failed to write new I2C address 0x%02X", new_addr);
     return;
   }
