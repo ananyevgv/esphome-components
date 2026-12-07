@@ -16,7 +16,6 @@ from esphome.const import (
     UNIT_VOLT,
     UNIT_CUBIC_METER_PER_HOUR,
     STATE_CLASS_MEASUREMENT,
-    STATE_CLASS_TOTAL_INCREASING,
     ENTITY_CATEGORY_DIAGNOSTIC,
 )
 
@@ -58,7 +57,7 @@ CGAnemComponent = cg_anem_ns.class_(
     "CGAnemComponent", cg.PollingComponent, i2c.I2CDevice
 )
 
-# Действия (сервисы из старого custom-компонента)
+# Действия (аналоги сервисов старого custom-компонента)
 SetDuctAreaAction = cg_anem_ns.class_("SetDuctAreaAction", automation.Action)
 ResetMinMaxAction = cg_anem_ns.class_("ResetMinMaxAction", automation.Action)
 
@@ -74,8 +73,6 @@ CONFIG_SCHEMA = (
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(CGAnemComponent),
-
-            # Площадь сечения воздуховода в см² (основной вариант, совместим с YAML)
             cv.Optional(CONF_DUCT): cv.All(
                 cv.float_range(min=0.01, max=10000),
             ),
@@ -219,9 +216,6 @@ async def to_code(config):
             sens = await binary_sensor.new_binary_sensor(config[key])
             cg.add(setter(sens))
 
-
-# ---- Действия (аналоги сервисов старого компонента) ----
-
 @automation.register_action(
     "cg_anem.set_duct_area",
     SetDuctAreaAction,
@@ -232,6 +226,7 @@ async def to_code(config):
         },
         key="area",
     ),
+    synchronous=True,
 )
 async def set_duct_area_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
@@ -245,6 +240,7 @@ async def set_duct_area_to_code(config, action_id, template_arg, args):
     "cg_anem.reset_min_max",
     ResetMinMaxAction,
     cv.Schema({cv.GenerateID(): cv.use_id(CGAnemComponent)}),
+    synchronous=True,
 )
 async def reset_min_max_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
