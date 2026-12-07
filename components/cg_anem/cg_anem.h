@@ -32,7 +32,6 @@ static const uint8_t STUP = 0x0;
 static const uint8_t STOV = 0x1;
 static const uint8_t STWDT = 0x5;
 
-// Имена полей для обёрток
 enum class CGAnemField : uint8_t {
   AIR_FLOW = 0,
   AMBIENT_TEMPERATURE,
@@ -50,7 +49,9 @@ enum class CGAnemStatus : uint8_t {
   WDT,
 };
 
-class CGAnem : public Component, public i2c::I2CDevice {
+// ВАЖНО: наследуем PollingComponent, а не Component,
+// иначе update() с override не скомпилируется
+class CGAnem : public PollingComponent, public i2c::I2CDevice {
  public:
   void setup() override;
   void update() override;
@@ -59,7 +60,6 @@ class CGAnem : public Component, public i2c::I2CDevice {
 
   void set_duct_area(float area) { duct_area_ = area; }
 
-  // «Сырые» данные
   float air_flow_rate_{-255.0f};
   float ambient_temperature_{-255.0f};
   float hotend_temperature_{-255.0f};
@@ -72,11 +72,9 @@ class CGAnem : public Component, public i2c::I2CDevice {
   bool status_ov_{false};
   bool status_wdt_{false};
 
-  // Геттеры для обёрток
   float get_float_field(CGAnemField f) const;
   bool get_status_field(CGAnemStatus s) const;
 
-  // Управляющие методы
   bool set_i2c_address(uint8_t new_addr);
   bool reset_min_max_values();
   bool enable_wdt();
@@ -91,7 +89,6 @@ class CGAnem : public Component, public i2c::I2CDevice {
   uint8_t firmware_version_{0};
 };
 
-// Обёртка «сенсор»
 class CGAnemSensor : public sensor::Sensor, public PollingComponent {
  public:
   CGAnemSensor(CGAnem *parent, CGAnemField field) : parent_(parent), field_(field) {}
@@ -104,7 +101,6 @@ class CGAnemSensor : public sensor::Sensor, public PollingComponent {
   CGAnemField field_;
 };
 
-// Обёртка «бинарный сенсор»
 class CGAnemBinarySensor : public binary_sensor::BinarySensor, public PollingComponent {
  public:
   CGAnemBinarySensor(CGAnem *parent, CGAnemStatus status) : parent_(parent), status_(status) {}
