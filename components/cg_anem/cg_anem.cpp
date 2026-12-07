@@ -130,40 +130,25 @@ void CGAnemComponent::reset_min_max() {
   }
 }
 
-// Запись адреса напрямую через шину, без вызова write_byte(),
-// который внутри I2CDevice может дернуть TwoWire::begin() и упасть,
-// если шина ещё не инициализирована.
-bool CGAnemComponent::write_address_directly(uint8_t new_addr) {
-  if (this->bus_ == nullptr) {
-    ESP_LOGE(TAG, "I2C bus pointer is null");
-    return false;
-  }
-  // Формируем пакет: [регистр 0x20][новый адрес]
-  uint8_t data[2] = {I2C_REG_ADDRESS, new_addr};
-  // Используем write() шины, который не переинициализирует пины/частоту
-  auto err = this->bus_->write(this->address_, data, 2);
-  if (err != i2c::ERROR_OK) {
-    ESP_LOGW(TAG, "I2C write failed, error=%d", (int) err);
-    return false;
-  }
-  return true;
-}
-
 void CGAnemComponent::set_i2c_address(uint8_t new_addr) {
-  // 1. Компонент должен быть инициализирован
+  // Жёсткая защита: менять адрес можно ТОЛЬКО если компонент уже
+  // успешно отработал хотя бы один цикл update() и шина I2C жива.
+  if (!this->address_change_allowed_) {
+    ESP_LOGW(TAG, "Address change requested before first successful update - ignored");
+    return;
+  }
+
   if (this->is_failed()) {
     ESP_LOGW(TAG, "Component not initialized, cannot change I2C address");
     return;
   }
 
-  // 2. Диапазон адресов как в эталонной библиотеке
   if (new_addr < 0x05 || new_addr > 0x75) {
     ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_addr);
     return;
   }
 
-  // 3. Прямая запись через шину (без write_byte())
-  if (!this->write_address_directly(new_addr)) {
+  if (!this->write_byte(I2C_REG_ADDRESS, new_addr)) {
     ESP_LOGW(TAG, "Failed to write new I2C address 0x%02X", new_addr);
     return;
   }
@@ -294,6 +279,9 @@ void CGAnemComponent::update() {
     this->status_set_warning();
   } else {
     this->status_clear_warning();
+    // Разрешаем смену адреса только после успешного цикла чтения.
+    // К этому моменту I2C-шина гарантированно инициализирована.
+    this->address_change_allowed_ = true;
   }
 }
 
