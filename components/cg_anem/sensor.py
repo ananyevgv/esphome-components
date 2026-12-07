@@ -16,6 +16,7 @@ from esphome.const import (
     UNIT_VOLT,
     UNIT_CUBIC_METER_PER_HOUR,
     STATE_CLASS_MEASUREMENT,
+    STATE_CLASS_TOTAL_INCREASING,
     ENTITY_CATEGORY_DIAGNOSTIC,
 )
 
@@ -24,7 +25,8 @@ CODEOWNERS = ["@ananevgv"]
 AUTO_LOAD = ["binary_sensor"]
 
 # Константы
-CONF_DIAMETER = "diameter"
+CONF_DUCT = "duct"                       # площадь сечения в см² (как в эталонной библиотеке)
+CONF_DIAMETER = "diameter"               # альтернатива: диаметр в мм, площадь считается автоматически
 CONF_ENABLE_SLEEP = "enable_sleep"
 
 # Конфигурационные ключи для сенсоров
@@ -38,6 +40,7 @@ CONF_FIRMWARE_VERSION = "firmware_version"
 CONF_MIN_AIR_FLOW_RATE = "min_air_flow_rate"
 CONF_MAX_AIR_FLOW_RATE = "max_air_flow_rate"
 CONF_SUPPLY_VOLTAGE = "supply_voltage"
+CONF_DUCT_AREA = "duct_area"
 
 # Конфигурационные ключи для бинарных сенсоров
 CONF_STATUS_UP = "status_up"
@@ -48,33 +51,43 @@ CONF_STATUS_INCORRECT_TARING_RANGE = "status_incorrect_taring_range"
 
 UNIT_METER_PER_SECOND = "m/s"
 UNIT_EMPTY = ""
+UNIT_CM2 = "cm²"
 
 cg_anem_ns = cg.esphome_ns.namespace("cg_anem")
 CGAnemComponent = cg_anem_ns.class_(
     "CGAnemComponent", cg.PollingComponent, i2c.I2CDevice
 )
 
-# Схема бинарного сенсора (общая для всех)
+# Действия (сервисы из старого custom-компонента)
+SetDuctAreaAction = cg_anem_ns.class_("SetDuctAreaAction", automation.Action)
+ResetMinMaxAction = cg_anem_ns.class_("ResetMinMaxAction", automation.Action)
+
+
 def binary_sensor_schema():
     return binary_sensor.binary_sensor_schema(
         device_class=DEVICE_CLASS_PROBLEM,
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
     )
 
-# Основная схема конфигурации
+
 CONFIG_SCHEMA = (
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(CGAnemComponent),
-            
+
+            # Площадь сечения воздуховода в см² (основной вариант, совместим с YAML)
+            cv.Optional(CONF_DUCT): cv.All(
+                cv.float_range(min=0.01, max=10000),
+            ),
+            # Альтернатива: диаметр в мм (площадь считается в C++)
             cv.Optional(CONF_DIAMETER): cv.All(
                 cv.float_with_unit("diameter", "(mm)"),
                 cv.float_range(min=1, max=1000),
             ),
-            
+
             cv.Optional(CONF_SLEEP_PIN): pins.gpio_output_pin_schema,
             cv.Optional(CONF_ENABLE_SLEEP, default=False): cv.boolean,
-            
+
             # Сенсоры
             cv.Optional(CONF_AMBIENT_TEMPERATURE): sensor.sensor_schema(
                 device_class=DEVICE_CLASS_TEMPERATURE,
@@ -89,10 +102,10 @@ CONFIG_SCHEMA = (
                 state_class=STATE_CLASS_MEASUREMENT,
             ),
             cv.Optional(CONF_TEMPERATURE_DIFFERENCE): sensor.sensor_schema(
-                device_class=DEVICE_CLASS_TEMPERATURE,
                 unit_of_measurement=UNIT_CELSIUS,
                 accuracy_decimals=1,
                 state_class=STATE_CLASS_MEASUREMENT,
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
             cv.Optional(CONF_AIR_FLOW_RATE): sensor.sensor_schema(
                 device_class=DEVICE_CLASS_WIND_SPEED,
@@ -134,10 +147,15 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_FIRMWARE_VERSION): sensor.sensor_schema(
                 unit_of_measurement=UNIT_EMPTY,
                 accuracy_decimals=1,
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ),
+            cv.Optional(CONF_DUCT_AREA): sensor.sensor_schema(
+                unit_of_measurement=UNIT_CM2,
+                accuracy_decimals=2,
                 state_class=STATE_CLASS_MEASUREMENT,
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
-            
+
             # Бинарные сенсоры
             cv.Optional(CONF_STATUS_UP): binary_sensor_schema(),
             cv.Optional(CONF_STATUS_OV): binary_sensor_schema(),
@@ -150,22 +168,25 @@ CONFIG_SCHEMA = (
     .extend(i2c.i2c_device_schema(0x11))
 )
 
+
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await i2c.register_i2c_device(var, config)
-    
-    if CONF_DIAMETER in config:
+
+    # Площадь: приоритет у явной площади (duct), иначе диаметр
+    if CONF_DUCT in config:
+        cg.add(var.set_duct_area(config[CONF_DUCT]))
+    elif CONF_DIAMETER in config:
         cg.add(var.set_diameter(config[CONF_DIAMETER]))
-    
+
     if CONF_SLEEP_PIN in config:
         sleep_pin = await cg.gpio_pin_expression(config[CONF_SLEEP_PIN])
         cg.add(var.set_sleep_pin(sleep_pin))
-    
+
     if CONF_ENABLE_SLEEP in config:
         cg.add(var.set_enable_sleep(config[CONF_ENABLE_SLEEP]))
-    
-    # Регистрация сенсоров
+
     sensors = [
         (CONF_AMBIENT_TEMPERATURE, var.set_ambient_temperature_sensor),
         (CONF_HOTEND_TEMPERATURE, var.set_hotend_temperature_sensor),
@@ -177,14 +198,14 @@ async def to_code(config):
         (CONF_SUPPLY_VOLTAGE, var.set_supply_voltage_sensor),
         (CONF_FIRMWARE_VERSION, var.set_firmware_version_sensor),
         (CONF_AIR_CONSUMPTION, var.set_air_consumption_sensor),
+        (CONF_DUCT_AREA, var.set_duct_area_sensor),
     ]
-    
+
     for key, setter in sensors:
         if key in config:
             sens = await sensor.new_sensor(config[key])
             cg.add(setter(sens))
-    
-    # Регистрация бинарных сенсоров
+
     binary_sensors = [
         (CONF_STATUS_UP, var.set_status_up_binary_sensor),
         (CONF_STATUS_OV, var.set_status_ov_binary_sensor),
@@ -192,9 +213,40 @@ async def to_code(config):
         (CONF_STATUS_INCORRECT_TARING, var.set_status_incorrect_taring_binary_sensor),
         (CONF_STATUS_INCORRECT_TARING_RANGE, var.set_status_incorrect_taring_range_binary_sensor),
     ]
-    
+
     for key, setter in binary_sensors:
         if key in config:
             sens = await binary_sensor.new_binary_sensor(config[key])
             cg.add(setter(sens))
-    
+
+
+# ---- Действия (аналоги сервисов старого компонента) ----
+
+@automation.register_action(
+    "cg_anem.set_duct_area",
+    SetDuctAreaAction,
+    cv.maybe_simple_value(
+        {
+            cv.GenerateID(): cv.use_id(CGAnemComponent),
+            cv.Required("area"): cv.templatable(cv.float_range(min=0.01, max=10000)),
+        },
+        key="area",
+    ),
+)
+async def set_duct_area_to_code(config, action_id, template_arg, args):
+    var = cg.new_Pvariable(action_id, template_arg)
+    await cg.register_parented(var, config[CONF_ID])
+    templ = await cg.templatable(config["area"], args, float)
+    cg.add(var.set_area(templ))
+    return var
+
+
+@automation.register_action(
+    "cg_anem.reset_min_max",
+    ResetMinMaxAction,
+    cv.Schema({cv.GenerateID(): cv.use_id(CGAnemComponent)}),
+)
+async def reset_min_max_to_code(config, action_id, template_arg, args):
+    var = cg.new_Pvariable(action_id, template_arg)
+    await cg.register_parented(var, config[CONF_ID])
+    return var
