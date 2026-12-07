@@ -46,7 +46,6 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   void set_min_air_flow_rate_sensor(sensor::Sensor *s) { min_air_flow_rate_sensor_ = s; }
   void set_max_air_flow_rate_sensor(sensor::Sensor *s) { max_air_flow_rate_sensor_ = s; }
   void set_supply_voltage_sensor(sensor::Sensor *s) { supply_voltage_sensor_ = s; }
-  void set_duct_area_sensor(sensor::Sensor *s) { duct_area_sensor_ = s; }
 
   void set_status_up_binary_sensor(binary_sensor::BinarySensor *s) { status_up_binary_sensor_ = s; }
   void set_status_ov_binary_sensor(binary_sensor::BinarySensor *s) { status_ov_binary_sensor_ = s; }
@@ -54,8 +53,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   void set_status_incorrect_taring_binary_sensor(binary_sensor::BinarySensor *s) { status_incorrect_taring_binary_sensor_ = s; }
   void set_status_incorrect_taring_range_binary_sensor(binary_sensor::BinarySensor *s) { status_incorrect_taring_range_binary_sensor_ = s; }
 
-  // Публичные методы для действий
-  void reset_min_max();
+  // Публичный метод для действия
   void set_i2c_address(uint8_t new_address);
 
  protected:
@@ -69,7 +67,6 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   sensor::Sensor *min_air_flow_rate_sensor_{nullptr};
   sensor::Sensor *max_air_flow_rate_sensor_{nullptr};
   sensor::Sensor *supply_voltage_sensor_{nullptr};
-  sensor::Sensor *duct_area_sensor_{nullptr};
 
   binary_sensor::BinarySensor *status_up_binary_sensor_{nullptr};
   binary_sensor::BinarySensor *status_ov_binary_sensor_{nullptr};
@@ -84,7 +81,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   float duct_area_cm2_{-1.0f};
   float firmware_version_{0.0f};
   uint8_t firmware_version_raw_{0};
-  bool last_unsteady_{false};    // для лога только при смене состояния
+  bool last_unsteady_{false};
 
  private:
   void read_status();
@@ -93,26 +90,14 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   float calculate_air_consumption(float wind_speed_mps);
 };
 
-// ---- Действия ----
-
-template<typename... Ts>
-class SetDuctAreaAction : public Action<Ts...>, public Parented<CGAnemComponent> {
- public:
-  TEMPLATABLE_VALUE(float, area)
-  void play(Ts... x) override { this->parent_->set_duct_area(this->area_.value(x...)); }
-};
-
-template<typename... Ts>
-class ResetMinMaxAction : public Action<Ts...>, public Parented<CGAnemComponent> {
- public:
-  void play(Ts... x) override { this->parent_->reset_min_max(); }
-};
-
+// ---- Действие: смена I2C-адреса ----
 template<typename... Ts>
 class SetI2CAddressAction : public Action<Ts...>, public Parented<CGAnemComponent> {
  public:
-  TEMPLATABLE_VALUE(uint8_t, address)
-  void play(Ts... x) override { this->parent_->set_i2c_address(this->address_.value(x...)); }
+  TEMPLATABLE_VALUE(int, address)
+  void play(Ts... x) override {
+    this->parent_->set_i2c_address(static_cast<uint8_t>(this->address_.value(x...)));
+  }
 };
 
 }  // namespace cg_anem
