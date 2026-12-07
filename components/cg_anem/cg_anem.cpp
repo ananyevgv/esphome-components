@@ -134,13 +134,24 @@ void CGAnemComponent::set_i2c_address(uint8_t new_address) {
     return;
   }
 
+  // Защита: не писать тот же адрес
+  if (new_address == this->address_) {
+    ESP_LOGW(TAG, "New address 0x%02X equals current address, skipping", new_address);
+    return;
+  }
+
   if (!this->write_byte(I2C_REG_ADDRESS, new_address)) {
     ESP_LOGE(TAG, "Failed to write new I2C address 0x%02X", new_address);
     return;
   }
 
   ESP_LOGI(TAG, "I2C address written to sensor: 0x%02X", new_address);
-  ESP_LOGW(TAG, "Address change takes effect after power cycle. "
+
+  // КРИТИЧНО: обновить внутренний адрес, иначе следующие чтения
+  // пойдут по старому адресу → нет ACK → Wire зависает → bootloop
+  this->address_ = new_address;
+
+  ESP_LOGW(TAG, "Address change takes effect immediately. "
                 "Update 'address:' in YAML to 0x%02X and reflash ESP.", new_address);
 }
 
