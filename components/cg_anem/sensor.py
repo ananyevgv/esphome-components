@@ -179,6 +179,10 @@ async def to_code(config):
     await cg.register_component(var, config)
     await i2c.register_i2c_device(var, config)
 
+    # ВАЖНО: здесь НЕТ и не должно быть вызова set_i2c_address().
+    # Смена адреса выполняется ТОЛЬКО через automation action
+    # cg_anem.set_i2c_address (например, по нажатию кнопки).
+
     if CONF_DUCT in config:
         cg.add(var.set_duct_area(config[CONF_DUCT]))
     elif CONF_DIAMETER in config:
