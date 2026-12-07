@@ -23,10 +23,12 @@ DEPENDENCIES = ["i2c"]
 CODEOWNERS = ["@ananevgv"]
 AUTO_LOAD = ["binary_sensor"]
 
+# Константы
 CONF_DUCT = "duct"
 CONF_DIAMETER = "diameter"
 CONF_ENABLE_SLEEP = "enable_sleep"
 
+# Конфигурационные ключи для сенсоров
 CONF_AMBIENT_TEMPERATURE = "ambient_temperature"
 CONF_HOTEND_TEMPERATURE = "hotend_temperature"
 CONF_TEMPERATURE_DIFFERENCE = "temperature_difference"
@@ -39,6 +41,7 @@ CONF_MAX_AIR_FLOW_RATE = "max_air_flow_rate"
 CONF_SUPPLY_VOLTAGE = "supply_voltage"
 CONF_DUCT_AREA = "duct_area"
 
+# Конфигурационные ключи для бинарных сенсоров
 CONF_STATUS_UP = "status_up"
 CONF_STATUS_OV = "status_ov"
 CONF_STATUS_WDT = "status_wdt"
@@ -54,11 +57,13 @@ CGAnemComponent = cg_anem_ns.class_(
     "CGAnemComponent", cg.PollingComponent, i2c.I2CDevice
 )
 
+# Действия (аналоги сервисов старого custom-компонента)
 SetDuctAreaAction = cg_anem_ns.class_("SetDuctAreaAction", automation.Action)
 ResetMinMaxAction = cg_anem_ns.class_("ResetMinMaxAction", automation.Action)
 SetI2CAddressAction = cg_anem_ns.class_("SetI2CAddressAction", automation.Action)
 
 
+# ---- Валидатор диаметра ----
 def validate_diameter_mm(value):
     if isinstance(value, str):
         v = value.strip().lower().replace(" ", "")
@@ -95,6 +100,7 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_SLEEP_PIN): pins.gpio_output_pin_schema,
             cv.Optional(CONF_ENABLE_SLEEP, default=False): cv.boolean,
 
+            # Сенсоры
             cv.Optional(CONF_AMBIENT_TEMPERATURE): sensor.sensor_schema(
                 device_class=DEVICE_CLASS_TEMPERATURE,
                 unit_of_measurement=UNIT_CELSIUS,
@@ -162,6 +168,7 @@ CONFIG_SCHEMA = (
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ),
 
+            # Бинарные сенсоры
             cv.Optional(CONF_STATUS_UP): binary_sensor_schema(),
             cv.Optional(CONF_STATUS_OV): binary_sensor_schema(),
             cv.Optional(CONF_STATUS_WDT): binary_sensor_schema(),
@@ -178,10 +185,6 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await i2c.register_i2c_device(var, config)
-
-    # ВАЖНО: здесь НЕТ и не должно быть вызова set_i2c_address().
-    # Смена адреса выполняется ТОЛЬКО через automation action
-    # cg_anem.set_i2c_address (например, по нажатию кнопки).
 
     if CONF_DUCT in config:
         cg.add(var.set_duct_area(config[CONF_DUCT]))
@@ -228,7 +231,7 @@ async def to_code(config):
             cg.add(setter(sens))
 
 
-# ---- Действия ----
+# ---- Действия (аналоги сервисов старого компонента) ----
 
 @automation.register_action(
     "cg_anem.set_duct_area",
@@ -250,6 +253,38 @@ async def set_duct_area_to_code(config, action_id, template_arg, args):
     return var
 
 
+@automation.register_action(
+    "cg_anem.reset_min_max",
+    ResetMinMaxAction,
+    cv.Schema({cv.GenerateID(): cv.use_id(CGAnemComponent)}),
+    synchronous=True,
+)
+async def reset_min_max_to_code(config, action_id, template_arg, args):
+    var = cg.new_Pvariable(action_id, template_arg)
+    await cg.register_parented(var, config[CONF_ID])
+    return var
+
+
+@automation.register_action(
+    "cg_anem.set_i2c_address",
+    SetI2CAddressAction,
+    cv.maybe_simple_value(
+        {
+            cv.GenerateID(): cv.use_id(CGAnemComponent),
+            cv.Required("address"): cv.templatable(
+                cv.All(cv.int_, cv.Range(min=0x05, max=0x75))
+            ),
+        },
+        key="address",
+    ),
+    synchronous=True,
+)
+async def set_i2c_address_to_code(config, action_id, template_arg, args):
+    var = cg.new_Pvariable(action_id, template_arg)
+    await cg.register_parented(var, config[CONF_ID])
+    templ = await cg.templatable(config["address"], args, cg.uint8)
+    cg.add(var.set_address(templ))
+    return var
 @automation.register_action(
     "cg_anem.reset_min_max",
     ResetMinMaxAction,
