@@ -2,41 +2,26 @@
 
 ```yaml
 sensor:
-  - platform: adc
-    pin: GPIO34
-    name: "ADC Raw Voltage"
-    id: adc_raw
-    update_interval: 1s
-    attenuation: 12db  #
-    unit_of_measurement: "V"
-    accuracy_decimals: 3
-    filters:
-      - sliding_window_moving_average:
-          window_size: 10
-          send_every: 1
-  
-
   - platform: lilygo_t_battery
     id: battery_monitor
-    sensor: adc_raw
     enable_pin: GPIO14
     update_interval: 30s
-    voltage_divider: 6 # 7.26 # коэффициент делителя напряжения Коэффициент делителя = (R1 + R2) / R2 = 120K / 20K = 6
-    
+ 
     voltage:
       name: "Battery Voltage"
-      id: battery_voltage
       accuracy_decimals: 2
+      id: vbatt
       
     bus_voltage:
       name: "USB Voltage"
-      id: usb_voltage
       accuracy_decimals: 2
+      id: vbus
       
     level:
       name: "Battery Level"
-      id: battery_level
       accuracy_decimals: 0
+      id: batt
+      
 
 binary_sensor:
   - platform: template
