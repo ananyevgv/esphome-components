@@ -4,7 +4,7 @@
 #include "esphome/components/i2c/i2c.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
-#include "esphome/components/output/binary_output.h"
+#include "esphome/components/gpio/gpio.h"
 
 namespace esphome {
 namespace cg_anem {
@@ -19,7 +19,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   // Конфигурация
   void set_duct_area_cm2(float area) { duct_area_cm2_ = area; }
   void set_diameter_mm(float diameter) { diameter_mm_ = diameter; }
-  void set_sleep_pin(output::BinaryOutput *pin) { sleep_pin_ = pin; }
+  void set_sleep_pin(gpio::GPIOPin *pin) { sleep_pin_ = pin; }
   void set_enable_sleep(bool enable) { enable_sleep_ = enable; }
 
   // Сенсоры
@@ -54,7 +54,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   // Конфигурация
   float duct_area_cm2_{0.0f};
   float diameter_mm_{0.0f};
-  output::BinaryOutput *sleep_pin_{nullptr};
+  gpio::GPIOPin *sleep_pin_{nullptr};
   bool enable_sleep_{false};
 
   // Внутреннее состояние
@@ -79,41 +79,6 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   binary_sensor::BinarySensor *status_wdt_binary_sensor_{nullptr};
   binary_sensor::BinarySensor *status_incorrect_taring_binary_sensor_{nullptr};
   binary_sensor::BinarySensor *status_incorrect_taring_range_binary_sensor_{nullptr};
-};
-
-}  // namespace cg_anem
-}  // namespace esphome
- protected:
-  bool read_byte_reg_(uint8_t reg, uint8_t *data);
-  float read_temperature_(uint8_t reg_h, uint8_t reg_l);
-  float read_flow_rate_(uint8_t reg_h, uint8_t reg_l);
-
-  float duct_area_{0.0f};
-  uint8_t firmware_version_{0};
-};
-
-class CGAnemSensor : public sensor::Sensor, public PollingComponent {
- public:
-  CGAnemSensor(CGAnem *parent, CGAnemField field) : parent_(parent), field_(field) {}
-  void update() override;
-  void dump_config() override;
-  float get_setup_priority() const override { return setup_priority::DATA; }
-
- protected:
-  CGAnem *parent_;
-  CGAnemField field_;
-};
-
-class CGAnemBinarySensor : public binary_sensor::BinarySensor, public PollingComponent {
- public:
-  CGAnemBinarySensor(CGAnem *parent, CGAnemStatus status) : parent_(parent), status_(status) {}
-  void update() override;
-  void dump_config() override;
-  float get_setup_priority() const override { return setup_priority::DATA; }
-
- protected:
-  CGAnem *parent_;
-  CGAnemStatus status_;
 };
 
 }  // namespace cg_anem
