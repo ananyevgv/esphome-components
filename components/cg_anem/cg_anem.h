@@ -4,82 +4,85 @@
 #include "esphome/components/i2c/i2c.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/binary_sensor/binary_sensor.h"
+#include "esphome/components/output/binary_output.h"
 
 namespace esphome {
 namespace cg_anem {
 
-// Регистровые адреса
-static const uint8_t I2C_REG_VERSION = 0x04;
-static const uint8_t I2C_REG_WHO_I_AM = 0x05;
-static const uint8_t I2C_REG_STATUS = 0x06;
-static const uint8_t I2C_REG_WIND_H = 0x07;
-static const uint8_t I2C_REG_WIND_L = 0x08;
-static const uint8_t I2C_REG_SUPPLY_V = 0x0D;
-static const uint8_t I2C_REG_PWR_WT = 0x0E;
-static const uint8_t I2C_REG_TEMP_COLD_H = 0x10;
-static const uint8_t I2C_REG_TEMP_COLD_L = 0x11;
-static const uint8_t I2C_REG_TEMP_HOT_H = 0x12;
-static const uint8_t I2C_REG_TEMP_HOT_L = 0x13;
-static const uint8_t I2C_REG_ADDRESS = 0x20;
-static const uint8_t I2C_REG_WIND_MAX_H = 0x21;
-static const uint8_t I2C_REG_WIND_MAX_L = 0x22;
-static const uint8_t I2C_REG_WIND_MIN_H = 0x23;
-static const uint8_t I2C_REG_WIND_MIN_L = 0x24;
-static const uint8_t I2C_REG_RESET_WIND = 0x25;
-
-// Биты статуса
-static const uint8_t STUP = 0x0;
-static const uint8_t STOV = 0x1;
-static const uint8_t STWDT = 0x5;
-
-enum class CGAnemField : uint8_t {
-  AIR_FLOW = 0,
-  AMBIENT_TEMPERATURE,
-  HOTEND_TEMPERATURE,
-  VOLTAGE,
-  HEAT_POWER,
-  MIN_FLOW,
-  MAX_FLOW,
-  CONSUMPTION,
-};
-
-enum class CGAnemStatus : uint8_t {
-  UP = 0,
-  OV,
-  WDT,
-};
-
-// ВАЖНО: наследуем PollingComponent, а не Component,
-// иначе update() с override не скомпилируется
-class CGAnem : public PollingComponent, public i2c::I2CDevice {
+class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
  public:
   void setup() override;
   void update() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
 
-  void set_duct_area(float area) { duct_area_ = area; }
+  // Конфигурация
+  void set_duct_area_cm2(float area) { duct_area_cm2_ = area; }
+  void set_diameter_mm(float diameter) { diameter_mm_ = diameter; }
+  void set_sleep_pin(output::BinaryOutput *pin) { sleep_pin_ = pin; }
+  void set_enable_sleep(bool enable) { enable_sleep_ = enable; }
 
-  float air_flow_rate_{-255.0f};
-  float ambient_temperature_{-255.0f};
-  float hotend_temperature_{-255.0f};
-  float voltage_supply_{-255.0f};
-  float heat_power_{-255.0f};
-  float min_air_flow_rate_{-255.0f};
-  float max_air_flow_rate_{-255.0f};
-  float air_consumption_{-255.0f};
-  bool status_up_{false};
-  bool status_ov_{false};
-  bool status_wdt_{false};
+  // Сенсоры
+  void set_ambient_temperature_sensor(sensor::Sensor *s) { ambient_temperature_sensor_ = s; }
+  void set_hotend_temperature_sensor(sensor::Sensor *s) { hotend_temperature_sensor_ = s; }
+  void set_temperature_difference_sensor(sensor::Sensor *s) { temperature_difference_sensor_ = s; }
+  void set_heat_power_sensor(sensor::Sensor *s) { heat_power_sensor_ = s; }
+  void set_air_flow_rate_sensor(sensor::Sensor *s) { air_flow_rate_sensor_ = s; }
+  void set_air_consumption_sensor(sensor::Sensor *s) { air_consumption_sensor_ = s; }
+  void set_min_air_flow_rate_sensor(sensor::Sensor *s) { min_air_flow_rate_sensor_ = s; }
+  void set_max_air_flow_rate_sensor(sensor::Sensor *s) { max_air_flow_rate_sensor_ = s; }
+  void set_supply_voltage_sensor(sensor::Sensor *s) { supply_voltage_sensor_ = s; }
+  void set_firmware_version_sensor(sensor::Sensor *s) { firmware_version_sensor_ = s; }
+  void set_duct_area_sensor(sensor::Sensor *s) { duct_area_sensor_ = s; }
 
-  float get_float_field(CGAnemField f) const;
-  bool get_status_field(CGAnemStatus s) const;
+  // Бинарные сенсоры
+  void set_status_up_binary_sensor(binary_sensor::BinarySensor *b) { status_up_binary_sensor_ = b; }
+  void set_status_ov_binary_sensor(binary_sensor::BinarySensor *b) { status_ov_binary_sensor_ = b; }
+  void set_status_wdt_binary_sensor(binary_sensor::BinarySensor *b) { status_wdt_binary_sensor_ = b; }
+  void set_status_incorrect_taring_binary_sensor(binary_sensor::BinarySensor *b) { status_incorrect_taring_binary_sensor_ = b; }
+  void set_status_incorrect_taring_range_binary_sensor(binary_sensor::BinarySensor *b) { status_incorrect_taring_range_binary_sensor_ = b; }
 
-  bool set_i2c_address(uint8_t new_addr);
-  bool reset_min_max_values();
-  bool enable_wdt();
-  bool disable_wdt();
+  // Публичные методы
+  void reset_min_max();
 
+ protected:
+  void read_status();
+  bool read_data();
+  float calculate_air_consumption(float wind_speed_mps);
+  void publish_binary_sensor_state(binary_sensor::BinarySensor *sensor, bool state);
+
+  // Конфигурация
+  float duct_area_cm2_{0.0f};
+  float diameter_mm_{0.0f};
+  output::BinaryOutput *sleep_pin_{nullptr};
+  bool enable_sleep_{false};
+
+  // Внутреннее состояние
+  uint8_t firmware_version_raw_{0};
+  float firmware_version_{0.0f};
+
+  // Сенсоры
+  sensor::Sensor *ambient_temperature_sensor_{nullptr};
+  sensor::Sensor *hotend_temperature_sensor_{nullptr};
+  sensor::Sensor *temperature_difference_sensor_{nullptr};
+  sensor::Sensor *heat_power_sensor_{nullptr};
+  sensor::Sensor *air_flow_rate_sensor_{nullptr};
+  sensor::Sensor *air_consumption_sensor_{nullptr};
+  sensor::Sensor *min_air_flow_rate_sensor_{nullptr};
+  sensor::Sensor *max_air_flow_rate_sensor_{nullptr};
+  sensor::Sensor *supply_voltage_sensor_{nullptr};
+  sensor::Sensor *firmware_version_sensor_{nullptr};
+  sensor::Sensor *duct_area_sensor_{nullptr};
+
+  binary_sensor::BinarySensor *status_up_binary_sensor_{nullptr};
+  binary_sensor::BinarySensor *status_ov_binary_sensor_{nullptr};
+  binary_sensor::BinarySensor *status_wdt_binary_sensor_{nullptr};
+  binary_sensor::BinarySensor *status_incorrect_taring_binary_sensor_{nullptr};
+  binary_sensor::BinarySensor *status_incorrect_taring_range_binary_sensor_{nullptr};
+};
+
+}  // namespace cg_anem
+}  // namespace esphome
  protected:
   bool read_byte_reg_(uint8_t reg, uint8_t *data);
   float read_temperature_(uint8_t reg_h, uint8_t reg_l);
