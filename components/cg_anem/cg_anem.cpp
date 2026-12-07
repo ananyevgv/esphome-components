@@ -62,9 +62,6 @@ void CGAnemComponent::setup() {
 
   if (duct_area_cm2_ > 0) {
     ESP_LOGI(TAG, "Duct area: %.2f cm²", duct_area_cm2_);
-    if (duct_area_sensor_ != nullptr) {
-      duct_area_sensor_->publish_state(duct_area_cm2_);
-    }
   } else {
     ESP_LOGW(TAG, "Duct area not set - air consumption will be unavailable");
   }
@@ -100,7 +97,6 @@ void CGAnemComponent::dump_config() {
   LOG_SENSOR("  ", "Max air flow rate", max_air_flow_rate_sensor_);
   LOG_SENSOR("  ", "Supply voltage", supply_voltage_sensor_);
   LOG_SENSOR("  ", "Firmware version", firmware_version_sensor_);
-  LOG_SENSOR("  ", "Duct area", duct_area_sensor_);
 }
 
 void CGAnemComponent::publish_binary_sensor_state(binary_sensor::BinarySensor *sensor, bool state) {
@@ -116,25 +112,12 @@ float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
   return wind_speed_mps * duct_area_cm2_ * 0.36f;
 }
 
-void CGAnemComponent::reset_min_max() {
-  if (firmware_version_raw_ >= 10) {
-    if (!this->write_byte(I2C_REG_RESET_WIND, 0x01)) {
-      ESP_LOGW(TAG, "Failed to reset min/max values");
-    } else {
-      ESP_LOGI(TAG, "Min/max values reset");
-    }
-  } else {
-    ESP_LOGW(TAG, "reset_min_max not supported by firmware %.1f", firmware_version_);
-  }
-}
-
 void CGAnemComponent::set_i2c_address(uint8_t new_address) {
   if (new_address <= 0x04 || new_address > 0x75) {
     ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_address);
     return;
   }
 
-  // Защита: не писать тот же адрес
   if (new_address == this->address_) {
     ESP_LOGW(TAG, "New address 0x%02X equals current address, skipping", new_address);
     return;
@@ -169,7 +152,6 @@ void CGAnemComponent::read_status() {
   publish_binary_sensor_state(status_incorrect_taring_range_binary_sensor_,
                               (status & STATUS_INCORRECT_TARING_RANGE) != 0);
 
-  // Логируем только при смене состояния, чтобы не спамить
   bool unsteady = (status & STATUS_UNSTEADY_PROCESS) != 0;
   if (unsteady && !last_unsteady_) {
     ESP_LOGW(TAG, "Sensor entered unsteady process - measurements may be stale");
@@ -182,7 +164,6 @@ void CGAnemComponent::read_status() {
 bool CGAnemComponent::read_data() {
   bool success = true;
 
-  // Температура холодного щупа
   uint8_t temp_h = 0, temp_l = 0;
   float ambient_temp = ERROR_VALUE;
   if (this->read_byte(I2C_REG_TEMP_COLD_H, &temp_h) &&
@@ -196,7 +177,6 @@ bool CGAnemComponent::read_data() {
     success = false;
   }
 
-  // Температура горячего щупа
   uint8_t hot_h = 0, hot_l = 0;
   float hotend_temp = ERROR_VALUE;
   if (this->read_byte(I2C_REG_TEMP_HOT_H, &hot_h) &&
@@ -210,7 +190,6 @@ bool CGAnemComponent::read_data() {
     success = false;
   }
 
-  // Разность температур
   uint8_t dt_h = 0, dt_l = 0;
   if (this->read_byte(I2C_REG_DT_H, &dt_h) &&
       this->read_byte(I2C_REG_DT_L, &dt_l)) {
@@ -221,7 +200,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Скорость воздуха
   uint8_t wind_h = 0, wind_l = 0;
   float wind_speed = ERROR_VALUE;
   if (this->read_byte(I2C_REG_WIND_H, &wind_h) &&
@@ -235,7 +213,6 @@ bool CGAnemComponent::read_data() {
     success = false;
   }
 
-  // Min/Max (прошивка >= 1.0, т.е. raw >= 10)
   if (firmware_version_raw_ >= 10) {
     uint8_t min_h = 0, min_l = 0, max_h = 0, max_l = 0;
 
@@ -256,7 +233,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Напряжение питания
   uint8_t supply_v = 0;
   if (this->read_byte(I2C_REG_SUPPLY_V, &supply_v)) {
     if (supply_voltage_sensor_ != nullptr) {
@@ -264,7 +240,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Мощность нагрева (формула производителя, не подтверждена эталонной библиотекой)
   uint8_t power = 0;
   if (this->read_byte(I2C_REG_PWR_WT, &power)) {
     if (heat_power_sensor_ != nullptr) {
@@ -272,7 +247,6 @@ bool CGAnemComponent::read_data() {
     }
   }
 
-  // Расход воздуха
   if (air_consumption_sensor_ != nullptr && wind_speed != ERROR_VALUE) {
     float consumption = calculate_air_consumption(wind_speed);
     if (consumption != ERROR_VALUE) {
