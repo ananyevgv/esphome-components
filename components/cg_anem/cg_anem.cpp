@@ -131,13 +131,8 @@ void CGAnemComponent::reset_min_max() {
 }
 
 void CGAnemComponent::set_i2c_address(uint8_t new_addr) {
-  // Жёсткая защита: менять адрес можно ТОЛЬКО если компонент уже
-  // успешно отработал хотя бы один цикл update() и шина I2C жива.
-  if (!this->address_change_allowed_) {
-    ESP_LOGW(TAG, "Address change requested before first successful update - ignored");
-    return;
-  }
-
+  // Вызывается ТОЛЬКО из SetI2CAddressAction::play() — то есть только
+  // при нажатии кнопки в YAML. При загрузке этот метод не вызывается.
   if (this->is_failed()) {
     ESP_LOGW(TAG, "Component not initialized, cannot change I2C address");
     return;
@@ -279,9 +274,6 @@ void CGAnemComponent::update() {
     this->status_set_warning();
   } else {
     this->status_clear_warning();
-    // Разрешаем смену адреса только после успешного цикла чтения.
-    // К этому моменту I2C-шина гарантированно инициализирована.
-    this->address_change_allowed_ = true;
   }
 }
 
