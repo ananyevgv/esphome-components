@@ -7,9 +7,7 @@
 # EXTERNAL COMPONENT
 #-------------------------------------------
 external_components:
-  - source: #github://ananyevgv/esphome-components
-      type: local
-      path: my_components
+  - source: github://ananyevgv/esphome-components
     components: [ lilygo_t_battery ]
     refresh: 0s
     
