@@ -118,6 +118,10 @@ float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
 }
 
 void CGAnemComponent::reset_min_max() {
+  if (this->is_failed()) {
+    ESP_LOGW(TAG, "Component not initialized, cannot reset min/max");
+    return;
+  }
   if (firmware_version_raw_ >= 10) {
     if (!this->write_byte(I2C_REG_RESET_WIND, 0x01)) {
       ESP_LOGW(TAG, "Failed to reset min/max values");
@@ -132,14 +136,23 @@ void CGAnemComponent::reset_min_max() {
 // Вызывается ТОЛЬКО из SetI2CAddressAction::play(),
 // то есть только по явному требованию (кнопка / сервис).
 void CGAnemComponent::set_i2c_address(uint8_t new_addr) {
+  // Жёсткая защита: если компонент ещё не инициализирован — выходим,
+  // не трогая I2C. Это защищает от падения TwoWire::begin().
+  if (this->is_failed()) {
+    ESP_LOGW(TAG, "Component not initialized, ignoring address change to 0x%02X", new_addr);
+    return;
+  }
+
   if (new_addr < 0x05 || new_addr > 0x75) {
     ESP_LOGW(TAG, "Invalid I2C address 0x%02X (allowed 0x05..0x75)", new_addr);
     return;
   }
+
   if (!this->write_byte(I2C_REG_ADDRESS, new_addr)) {
     ESP_LOGW(TAG, "Failed to write new I2C address 0x%02X", new_addr);
     return;
   }
+
   ESP_LOGI(TAG, "I2C address changed to 0x%02X. Update config and reboot.", new_addr);
 }
 
