@@ -25,7 +25,7 @@ AUTO_LOAD = ["binary_sensor"]
 
 # Константы
 CONF_DUCT = "duct"                       # площадь сечения в см² (как в эталонной библиотеке)
-CONF_DIAMETER = "diameter"               # альтернатива: диаметр в мм, площадь считается автоматически
+CONF_DIAMETER = "diameter"               # диаметр в мм (площадь считается в C++)
 CONF_ENABLE_SLEEP = "enable_sleep"
 
 # Конфигурационные ключи для сенсоров
@@ -62,6 +62,23 @@ SetDuctAreaAction = cg_anem_ns.class_("SetDuctAreaAction", automation.Action)
 ResetMinMaxAction = cg_anem_ns.class_("ResetMinMaxAction", automation.Action)
 
 
+# ---- Валидатор диаметра ----
+# Принимает число (мм) или строку с единицей (mm/cm/m), возвращает мм.
+# ВАЖНО: не используем cv.float_with_unit, т.к. он конвертирует в МЕТРЫ,
+# что ломает расчёт площади (в библиотеке площадь в см²).
+def validate_diameter_mm(value):
+    if isinstance(value, str):
+        v = value.strip().lower().replace(" ", "")
+        if v.endswith("mm"):
+            return float(v[:-2])
+        if v.endswith("cm"):
+            return float(v[:-2]) * 10.0
+        if v.endswith("m"):
+            return float(v[:-1]) * 1000.0
+        return float(v)   # просто число в строке
+    return float(value)
+
+
 def binary_sensor_schema():
     return binary_sensor.binary_sensor_schema(
         device_class=DEVICE_CLASS_PROBLEM,
@@ -73,12 +90,14 @@ CONFIG_SCHEMA = (
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(CGAnemComponent),
+
+            # Площадь сечения воздуховода в см² (как в эталонной библиотеке)
             cv.Optional(CONF_DUCT): cv.All(
                 cv.float_range(min=0.01, max=10000),
             ),
-            # Альтернатива: диаметр в мм (площадь считается в C++)
+            # Диаметр в мм (площадь считается в C++): "105 mm", "10.5 cm", 105 и т.п.
             cv.Optional(CONF_DIAMETER): cv.All(
-                cv.float_with_unit("diameter", "(mm)"),
+                validate_diameter_mm,
                 cv.float_range(min=1, max=1000),
             ),
 
@@ -171,7 +190,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     await i2c.register_i2c_device(var, config)
 
-    # Площадь: приоритет у явной площади (duct), иначе диаметр
+    # Площадь: приоритет у явной площади (duct), иначе диаметр (мм)
     if CONF_DUCT in config:
         cg.add(var.set_duct_area(config[CONF_DUCT]))
     elif CONF_DIAMETER in config:
@@ -215,6 +234,9 @@ async def to_code(config):
         if key in config:
             sens = await binary_sensor.new_binary_sensor(config[key])
             cg.add(setter(sens))
+
+
+# ---- Действия (аналоги сервисов старого компонента) ----
 
 @automation.register_action(
     "cg_anem.set_duct_area",
