@@ -53,7 +53,7 @@ class CGAnemComponent : public PollingComponent, public i2c::I2CDevice {
   void set_status_incorrect_taring_binary_sensor(binary_sensor::BinarySensor *s) { status_incorrect_taring_binary_sensor_ = s; }
   void set_status_incorrect_taring_range_binary_sensor(binary_sensor::BinarySensor *s) { status_incorrect_taring_range_binary_sensor_ = s; }
 
-  // Вызываются ТОЛЬКО через automation action
+  // Публичные методы для действий
   void reset_min_max();
   void set_i2c_address(uint8_t new_addr);
 
