@@ -1,0 +1,69 @@
+#-------------------------------------------
+# Add yaml 
+#packages:
+#  lilygo_t_battery: !include packages/lilygo_t_battery.yaml
+# and copy file esphome/packages/
+#-------------------------------------------
+# EXTERNAL COMPONENT
+#-------------------------------------------
+external_components:
+  - source: #github://ananyevgv/esphome-components
+      type: local
+      path: my_components
+    components: [ lilygo_t_battery ]
+    refresh: 0s
+    
+
+sensor:
+  # Встроенный сенсор АЦП ESPHome
+ # - platform: adc
+  #  pin: GPIO34
+   # name: "ADC Raw"
+    #id: adc_raw
+   # update_interval: 30s
+   # attenuation: 12db
+   # unit_of_measurement: "V"
+   # accuracy_decimals: 3
+   # filters:
+   #   - sliding_window_moving_average:
+   #       window_size: 10
+   #       send_every: 1
+    
+  # Компонент мониторинга батареи
+  - platform: lilygo_t_battery
+    id: battery_monitor
+    #sensor: adc_raw
+    enable_pin: GPIO14
+    update_interval: 30s
+ 
+    voltage:
+      name: "Battery Voltage"
+      accuracy_decimals: 2
+      id: vbatt
+      
+    bus_voltage:
+      name: "USB Voltage"
+      accuracy_decimals: 2
+      id: vbus
+      
+    level:
+      name: "Battery Level"
+      accuracy_decimals: 0
+      id: batt
+      
+
+    
+
+
+binary_sensor:
+  - platform: template
+    name: "Battery Charging"
+    device_class: battery_charging
+    lambda: |-
+      if (id(vbus).state > 0) {
+        return true;
+      } else {
+        return false;
+      }
+
+  
