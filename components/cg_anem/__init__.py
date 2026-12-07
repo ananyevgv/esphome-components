@@ -10,12 +10,9 @@ MULTI_CONF = False
 
 cg_anem_ns = cg.esphome_ns.namespace("cg_anem")
 
-# Основной компонент (в C++ класс называется CGAnemComponent)
+# ВАЖНО: переменная должна называться CGAnem, чтобы sensor.py мог её импортировать.
+# C++-класс при этом называется CGAnemComponent.
 CGAnem = cg_anem_ns.class_("CGAnemComponent", cg.PollingComponent, i2c.I2CDevice)
-
-# Обёртки для сенсоров и бинарных сенсоров (в C++ их пока нет — см. примечание ниже)
-CGAnemSensor = cg_anem_ns.class_("CGAnemSensor", cg.PollingComponent)
-CGAnemBinarySensor = cg_anem_ns.class_("CGAnemBinarySensor", cg.PollingComponent)
 
 CONF_CG_ANEM_ID = "cg_anem_id"
 CONF_DUCT_AREA = "duct_area"
