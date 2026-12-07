@@ -1,5 +1,4 @@
 #include "cg_anem.h"
-#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 namespace esphome {
@@ -7,279 +6,260 @@ namespace cg_anem {
 
 static const char *const TAG = "cg_anem.sensor";
 
-static const uint8_t CG_ANEM_REGISTER_VERSION = 0x04;
-static const uint8_t CG_ANEM_REGISTER_WHO_I_AM = 0x05;
-static const uint8_t CG_ANEM_REGISTER_STATUS = 0x06;
+// Регистры устройства
+static const uint8_t I2C_REG_VERSION = 0x04;
+static const uint8_t I2C_REG_WHO_I_AM = 0x05;
+static const uint8_t I2C_REG_STATUS = 0x06;
+static const uint8_t I2C_REG_WIND_H = 0x07;
+static const uint8_t I2C_REG_WIND_L = 0x08;
+static const uint8_t I2C_REG_SUPPLY_V = 0x0D;
+static const uint8_t I2C_REG_PWR_WT = 0x0E;
+static const uint8_t I2C_REG_TEMP_COLD_H = 0x10;
+static const uint8_t I2C_REG_TEMP_COLD_L = 0x11;
+static const uint8_t I2C_REG_TEMP_HOT_H = 0x12;
+static const uint8_t I2C_REG_TEMP_HOT_L = 0x13;
+static const uint8_t I2C_REG_DT_H = 0x14;
+static const uint8_t I2C_REG_DT_L = 0x15;
+static const uint8_t I2C_REG_WIND_MAX_H = 0x21;
+static const uint8_t I2C_REG_WIND_MAX_L = 0x22;
+static const uint8_t I2C_REG_WIND_MIN_H = 0x23;
+static const uint8_t I2C_REG_WIND_MIN_L = 0x24;
+static const uint8_t I2C_REG_RESET_WIND = 0x25;
 
-static const uint8_t CG_ANEM_REGISTER_WIND_H = 0x07;
-static const uint8_t CG_ANEM_REGISTER_WIND_L = 0x08; // 16 bit
+// Биты статуса
+static const uint8_t STATUS_UNSTEADY_PROCESS = 0x01;
+static const uint8_t STATUS_OVERVOLTAGE = 0x02;
+static const uint8_t STATUS_WATCHDOG_TIMER = 0x20;
+static const uint8_t STATUS_INCORRECT_TARING = 0x40;
+static const uint8_t STATUS_INCORRECT_TARING_RANGE = 0x80;
 
-static const uint8_t CG_ANEM_REGISTER_TEST_COLD_H = 0x09;
-static const uint8_t CG_ANEM_REGISTER_TEST_COLD_L = 0x0A;
-static const uint8_t CG_ANEM_REGISTER_TEST_HOT_H = 0x0B;
-static const uint8_t CG_ANEM_REGISTER_TEST_HOT_L = 0x0C;
-
-static const uint8_t CG_ANEM_REGISTER_VIN = 0x0D;
-static const uint8_t CG_ANEM_REGISTER_HEAT_WT = 0x0E;
-static const uint8_t CG_ANEM_REGISTER_SUPPLY_V = 0x0D;
-
-static const uint8_t CG_ANEM_REGISTER_COLD_H = 0x10;
-static const uint8_t CG_ANEM_REGISTER_COLD_L = 0x11;
-static const uint8_t CG_ANEM_REGISTER_HOT_H = 0x12;
-static const uint8_t CG_ANEM_REGISTER_HOT_L = 0x13;
-static const uint8_t CG_ANEM_REGISTER_DT_H = 0x14;
-static const uint8_t CG_ANEM_REGISTER_DT_L = 0x15;
-
-static const uint8_t CG_ANEM_REGISTER_ADDRESS = 0x20;
-
-static const uint8_t CG_ANEM_REGISTER_WIND_MAX_H = 0x21;
-static const uint8_t CG_ANEM_REGISTER_WIND_MAX_L = 0x22;
-static const uint8_t CG_ANEM_REGISTER_WIND_MIN_H = 0x23;
-static const uint8_t CG_ANEM_REGISTER_WIND_MIN_L = 0x24;
-static const uint8_t CG_ANEM_REGISTER_RESET_WIND = 0x25;
-
-static const uint8_t CG_ANEM_STATUS_INCORRECT_TARING_RANGE = 0b10000000;
-static const uint8_t CG_ANEM_STATUS_INCORRECT_TARING = 0b01000000;
-static const uint8_t CG_ANEM_STATUS_WATCHDOG_TIMER = 0b00100000;
-static const uint8_t CG_ANEM_STATUS_OVERVOLTAGE = 0b00000010;
-static const uint8_t CG_ANEM_STATUS_UNSTEADY_PROCESS = 0b00000001;
-float version;
-inline uint16_t combine_bytes(uint8_t msb, uint8_t lsb) { return ((msb & 0xFF) << 8) | (lsb & 0xFF); }
+static const float ERROR_VALUE = -255.0f;
 
 void CGAnemComponent::setup() {
-  ESP_LOGCONFIG(TAG, "Setting up CG Anem...");
+  ESP_LOGCONFIG(TAG, "Setting up CG Anem sensor...");
 
-
-  // Mark as not failed before initializing. Some devices will turn off sensors to save on batteries
-  // and when they come back on, the COMPONENT_STATE_FAILED bit must be unset on the component.
-  if ((this->component_state_ & COMPONENT_STATE_MASK) == COMPONENT_STATE_FAILED) {
-    this->component_state_ &= ~COMPONENT_STATE_MASK;
-    this->component_state_ |= COMPONENT_STATE_CONSTRUCTION;
+  if (sleep_pin_ != nullptr) {
+    sleep_pin_->setup();
+    sleep_pin_->digital_write(enable_sleep_);
+    ESP_LOGI(TAG, "Sleep pin configured: enable_sleep=%s", enable_sleep_ ? "true" : "false");
   }
-  uint8_t versionRaw = 0;
-  if (!this->read_byte(CG_ANEM_REGISTER_VERSION, &versionRaw)) {
-    this->error_code_ = COMMUNICATION_FAILED;
+
+  uint8_t version_raw = 0;
+  if (!this->read_byte(I2C_REG_VERSION, &version_raw)) {
+    ESP_LOGE(TAG, "Failed to communicate with CG Anem");
     this->mark_failed();
     return;
   }
-  version = versionRaw / 10.0;
-  ESP_LOGI(TAG, "Version: %.1f", version);
-  if (this->firmware_version_sensor_!= nullptr)
-    this->firmware_version_sensor_->publish_state(version);
-  if (!this->write_byte(CG_ANEM_REGISTER_WHO_I_AM, 0x11)) {
-    this->error_code_ = COMMUNICATION_FAILED;
-    this->mark_failed();
-    return;
+
+  firmware_version_raw_ = version_raw;
+  firmware_version_ = version_raw / 10.0f;
+  ESP_LOGI(TAG, "CG Anem firmware version: %.1f", firmware_version_);
+
+  if (firmware_version_sensor_ != nullptr) {
+    firmware_version_sensor_->publish_state(firmware_version_);
   }
+
+  if (duct_area_cm2_ > 0) {
+    ESP_LOGI(TAG, "Duct area: %.2f cm²", duct_area_cm2_);
+    if (duct_area_sensor_ != nullptr) {
+      duct_area_sensor_->publish_state(duct_area_cm2_);
+    }
+  } else {
+    ESP_LOGW(TAG, "Duct area not set - air consumption will be unavailable");
+  }
+
+  ESP_LOGI(TAG, "CG Anem sensor initialized");
 }
+
 void CGAnemComponent::dump_config() {
-  ESP_LOGCONFIG(TAG, "CGANEM:");
+  ESP_LOGCONFIG(TAG, "CG Anem Sensor:");
   LOG_I2C_DEVICE(this);
-  switch (this->error_code_) {
-    case COMMUNICATION_FAILED:
-      ESP_LOGE(TAG, "Communication with CG Anem failed!");
-      break;
-    case NONE:
-    default:
-      break;
+  ESP_LOGCONFIG(TAG, "  Firmware version: %.1f", firmware_version_);
+
+  if (duct_area_cm2_ > 0) {
+    if (diameter_mm_ > 0) {
+      ESP_LOGCONFIG(TAG, "  Duct diameter: %.1f mm", diameter_mm_);
+    }
+    ESP_LOGCONFIG(TAG, "  Duct area: %.2f cm²", duct_area_cm2_);
+  }
+
+  if (sleep_pin_ != nullptr) {
+    ESP_LOGCONFIG(TAG, "  Sleep pin: configured, Enabled: %s", enable_sleep_ ? "yes" : "no");
   }
 
   LOG_UPDATE_INTERVAL(this);
 
-  LOG_SENSOR("  ", "Ambient temperature", this->ambient_temperature_sensor_);
-  LOG_SENSOR("  ", "Hotend_temperature", this->hotend_temperature_sensor_);
-  LOG_SENSOR("  ", "Heat power", this->heat_power_sensor_);
-  LOG_SENSOR("  ", "Air_consumption", this->air_consumption_sensor_);
-  LOG_SENSOR("  ", "Air flow rate", this->air_flow_rate_sensor_);
-  LOG_SENSOR("  ", "Min air flow rate", this->min_air_flow_rate_sensor_);
-  LOG_SENSOR("  ", "Max air flow rate", this->max_air_flow_rate_sensor_);
-
+  LOG_SENSOR("  ", "Ambient temperature", ambient_temperature_sensor_);
+  LOG_SENSOR("  ", "Hotend temperature", hotend_temperature_sensor_);
+  LOG_SENSOR("  ", "Temperature difference", temperature_difference_sensor_);
+  LOG_SENSOR("  ", "Heat power", heat_power_sensor_);
+  LOG_SENSOR("  ", "Air flow rate", air_flow_rate_sensor_);
+  LOG_SENSOR("  ", "Air consumption", air_consumption_sensor_);
+  LOG_SENSOR("  ", "Min air flow rate", min_air_flow_rate_sensor_);
+  LOG_SENSOR("  ", "Max air flow rate", max_air_flow_rate_sensor_);
+  LOG_SENSOR("  ", "Supply voltage", supply_voltage_sensor_);
+  LOG_SENSOR("  ", "Firmware version", firmware_version_sensor_);
+  LOG_SENSOR("  ", "Duct area", duct_area_sensor_);
 }
 
+void CGAnemComponent::publish_binary_sensor_state(binary_sensor::BinarySensor *sensor, bool state) {
+  if (sensor != nullptr) {
+    sensor->publish_state(state);
+  }
+}
+
+// Формула из эталонной библиотеки: 6 * speed * area * 0.06 == speed * area * 0.36
+float CGAnemComponent::calculate_air_consumption(float wind_speed_mps) {
+  if (duct_area_cm2_ <= 0 || wind_speed_mps == ERROR_VALUE) {
+    return ERROR_VALUE;
+  }
+  return wind_speed_mps * duct_area_cm2_ * 0.36f;
+}
+
+void CGAnemComponent::reset_min_max() {
+  if (firmware_version_raw_ >= 10) {
+    if (!this->write_byte(I2C_REG_RESET_WIND, 0x01)) {
+      ESP_LOGW(TAG, "Failed to reset min/max values");
+    } else {
+      ESP_LOGI(TAG, "Min/max values reset");
+    }
+  } else {
+    ESP_LOGW(TAG, "reset_min_max not supported by firmware %.1f", firmware_version_);
+  }
+}
 
 void CGAnemComponent::read_status() {
-  uint8_t status;
-  if (!this->read_byte(CG_ANEM_REGISTER_STATUS, &status)) {
-    ESP_LOGW(TAG, "Error reading status register.");
-    this->status_set_warning();
+  uint8_t status = 0;
+  if (!this->read_byte(I2C_REG_STATUS, &status)) {
+    ESP_LOGW(TAG, "Failed to read status register");
     return;
   }
 
-  if (status & CG_ANEM_STATUS_INCORRECT_TARING_RANGE) {
-    ESP_LOGW(TAG, "Incorrect taring range detected");
-  }
+  publish_binary_sensor_state(status_up_binary_sensor_, (status & STATUS_UNSTEADY_PROCESS) != 0);
+  publish_binary_sensor_state(status_ov_binary_sensor_, (status & STATUS_OVERVOLTAGE) != 0);
+  publish_binary_sensor_state(status_wdt_binary_sensor_, (status & STATUS_WATCHDOG_TIMER) != 0);
+  publish_binary_sensor_state(status_incorrect_taring_binary_sensor_, (status & STATUS_INCORRECT_TARING) != 0);
+  publish_binary_sensor_state(status_incorrect_taring_range_binary_sensor_,
+                              (status & STATUS_INCORRECT_TARING_RANGE) != 0);
 
-  if (status & CG_ANEM_STATUS_INCORRECT_TARING) {
-    ESP_LOGW(TAG, "Incorrect taring detected");
+  if (status & STATUS_UNSTEADY_PROCESS) {
+    ESP_LOGW(TAG, "Sensor is in unsteady process - measurements may be stale");
   }
+}
 
-  if ((status & CG_ANEM_STATUS_WATCHDOG_TIMER) == 0) {
-    ESP_LOGW(TAG, "Watchdog disabled");
-    // this->status_wdt_sensor_->publish_state(true);
+bool CGAnemComponent::read_data() {
+  bool success = true;
+
+  // Температура холодного щупа
+  uint8_t temp_h = 0, temp_l = 0;
+  float ambient_temp = ERROR_VALUE;
+  if (this->read_byte(I2C_REG_TEMP_COLD_H, &temp_h) &&
+      this->read_byte(I2C_REG_TEMP_COLD_L, &temp_l)) {
+    int16_t temp_raw = (temp_h << 8) | temp_l;
+    ambient_temp = temp_raw / 10.0f;
+    if (ambient_temperature_sensor_ != nullptr) {
+      ambient_temperature_sensor_->publish_state(ambient_temp);
+    }
   } else {
-    // this->status_wdt_sensor_->publish_state(false);
+    success = false;
   }
 
-
-  if (status & CG_ANEM_STATUS_OVERVOLTAGE) {
-    ESP_LOGW(TAG, "Overvoltage detected");
-    // this->status_ov_sensor_->publish_state(true);
+  // Температура горячего щупа
+  uint8_t hot_h = 0, hot_l = 0;
+  float hotend_temp = ERROR_VALUE;
+  if (this->read_byte(I2C_REG_TEMP_HOT_H, &hot_h) &&
+      this->read_byte(I2C_REG_TEMP_HOT_L, &hot_l)) {
+    int16_t hot_raw = (hot_h << 8) | hot_l;
+    hotend_temp = hot_raw / 10.0f;
+    if (hotend_temperature_sensor_ != nullptr) {
+      hotend_temperature_sensor_->publish_state(hotend_temp);
+    }
   } else {
-    // this->status_ov_sensor_->publish_state(false);
+    success = false;
   }
 
-  if (status & CG_ANEM_STATUS_UNSTEADY_PROCESS) {
-    ESP_LOGW(TAG, "Unsteady process detected");
-    this->status_set_warning();
-    // this->status_up_sensor_->publish_state(true);
-  } else {
-    this->status_clear_warning();
-    // this->status_up_sensor_->publish_state(false);
+  // Разность температур
+  uint8_t dt_h = 0, dt_l = 0;
+  if (this->read_byte(I2C_REG_DT_H, &dt_h) &&
+      this->read_byte(I2C_REG_DT_L, &dt_l)) {
+    int16_t dt_raw = (dt_h << 8) | dt_l;
+    float temp_diff = dt_raw / 10.0f;
+    if (temperature_difference_sensor_ != nullptr) {
+      temperature_difference_sensor_->publish_state(temp_diff);
+    }
   }
+
+  // Скорость воздуха
+  uint8_t wind_h = 0, wind_l = 0;
+  float wind_speed = ERROR_VALUE;
+  if (this->read_byte(I2C_REG_WIND_H, &wind_h) &&
+      this->read_byte(I2C_REG_WIND_L, &wind_l)) {
+    int16_t wind_raw = (wind_h << 8) | wind_l;
+    wind_speed = wind_raw / 10.0f;
+    if (air_flow_rate_sensor_ != nullptr) {
+      air_flow_rate_sensor_->publish_state(wind_speed);
+    }
+  } else {
+    success = false;
+  }
+
+  // Min/Max (прошивка >= 1.0, т.е. raw >= 10)
+  if (firmware_version_raw_ >= 10) {
+    uint8_t min_h = 0, min_l = 0, max_h = 0, max_l = 0;
+
+    if (this->read_byte(I2C_REG_WIND_MIN_H, &min_h) &&
+        this->read_byte(I2C_REG_WIND_MIN_L, &min_l)) {
+      int16_t min_raw = (min_h << 8) | min_l;
+      if (min_air_flow_rate_sensor_ != nullptr) {
+        min_air_flow_rate_sensor_->publish_state(min_raw / 10.0f);
+      }
+    }
+
+    if (this->read_byte(I2C_REG_WIND_MAX_H, &max_h) &&
+        this->read_byte(I2C_REG_WIND_MAX_L, &max_l)) {
+      int16_t max_raw = (max_h << 8) | max_l;
+      if (max_air_flow_rate_sensor_ != nullptr) {
+        max_air_flow_rate_sensor_->publish_state(max_raw / 10.0f);
+      }
+    }
+  }
+
+  // Напряжение питания
+  uint8_t supply_v = 0;
+  if (this->read_byte(I2C_REG_SUPPLY_V, &supply_v)) {
+    if (supply_voltage_sensor_ != nullptr) {
+      supply_voltage_sensor_->publish_state(supply_v / 10.0f);
+    }
+  }
+
+  // Мощность нагрева (формула производителя, не подтверждена эталонной библиотекой)
+  uint8_t power = 0;
+  if (this->read_byte(I2C_REG_PWR_WT, &power)) {
+    if (heat_power_sensor_ != nullptr) {
+      heat_power_sensor_->publish_state((power * 1.36125f) / 255.0f);
+    }
+  }
+
+  // Расход воздуха
+  if (air_consumption_sensor_ != nullptr && wind_speed != ERROR_VALUE) {
+    float consumption = calculate_air_consumption(wind_speed);
+    if (consumption != ERROR_VALUE) {
+      air_consumption_sensor_->publish_state(consumption);
+    }
+  }
+
+  return success;
 }
 
 void CGAnemComponent::update() {
-  this->read_status();
+  read_status();
 
-  if (this->status_has_warning()) {
-    return;
-  }
-
-  uint8_t tempH, tempL, hotH, hotL, speedH, speedL, MinAirH, MinAirL, MaxAirH, MaxAirL, PowerRaw, Supply_vRaw;
-  float hot, temp, speed, min_air, max_air, power;
-  
-
-  if (this-> read_byte(CG_ANEM_REGISTER_COLD_H, &tempH)) {
-    if (this-> read_byte(CG_ANEM_REGISTER_COLD_L, &tempL)) {
-      temp = ((tempH << 8) | tempL) / 10.0f;
-    } else {
-      ESP_LOGW(TAG, "Error reading cold temp-L.");
-      //this->status_set_warning();
-      return;
-    }
-  } else {
-    ESP_LOGW(TAG, "Error reading cold temp-H.");
+  if (!read_data()) {
+    ESP_LOGW(TAG, "Failed to read sensor data");
     this->status_set_warning();
-    return;
-  }
-  
-  if (this-> read_byte(CG_ANEM_REGISTER_HOT_H, &hotH)) {
-    if (this-> read_byte(CG_ANEM_REGISTER_HOT_L, &hotL)) {
-      hot = ((hotH << 8) | hotL) / 10.0f;
-    } else {
-      ESP_LOGW(TAG, "Error reading hot temp-L.");
-      //this->status_set_warning();
-      return;
-    }
   } else {
-    ESP_LOGW(TAG, "Error reading hot temp-H.");
-    this->status_set_warning();
-    return;
+    this->status_clear_warning();
   }
-
-  if (this-> read_byte(CG_ANEM_REGISTER_WIND_H, &speedH)) {
-    if (this-> read_byte(CG_ANEM_REGISTER_WIND_L, &speedL)) {
-      speed = ((speedH << 8) | speedL) / 10.0f;
-
-    } else {
-      ESP_LOGW(TAG, "Error reading wind speed-L.");
-      this->status_set_warning();
-      return;
-    }
-  } else {
-    ESP_LOGW(TAG, "Error reading wind speed_H.");
-    this->status_set_warning();
-    return;
-  }
-  
-
-  if (version >= 1) {
-    if (this-> read_byte(CG_ANEM_REGISTER_WIND_MIN_H, &MinAirH)) {
-      if (this-> read_byte(CG_ANEM_REGISTER_WIND_MIN_L, &MinAirL)) {
-        min_air = ((MinAirH << 8) | MinAirL) / 10.0;
-        } else {
-          ESP_LOGW(TAG, "Error reading MinAir-L.");
-          this->status_set_warning();
-          return;
-        }
-      } else {
-        ESP_LOGW(TAG, "Error reading MinAir-H.");
-        this->status_set_warning();
-        return;
-      }
-    } else {
-      ESP_LOGW(TAG, "Error reading MinAir version < 1");
-      min_air = -1;
-    }
-
-  if (version >= 1) {
-    if (this->read_byte(CG_ANEM_REGISTER_WIND_MAX_H, &MaxAirH)) {
-      if (this->read_byte(CG_ANEM_REGISTER_WIND_MAX_L, &MaxAirL)) {
-        max_air = ((MaxAirH << 8) | MaxAirL) / 10.0;
-        } else {
-          ESP_LOGW(TAG, "Error reading MaxAir-L.");
-          this->status_set_warning();
-          return;
-        }
-      } else {
-        ESP_LOGW(TAG, "Error reading MaxAir-H.");
-        this->status_set_warning();
-        return;
-      }
-    } else {
-      ESP_LOGW(TAG, "Error reading MaxAir version < 1");
-      max_air = -1;
-    }
-
-  float supply_v;
-  if (this->read_byte(CG_ANEM_REGISTER_SUPPLY_V, &Supply_vRaw)) {
-    supply_v = Supply_vRaw/10.0;
-    ESP_LOGI(TAG, "Supply_v: %.1f", supply_v);
-  } else {
-    ESP_LOGW(TAG, "Error reading Supply_v.");
-    return;
-  }
-
-
-  if (this->read_byte(CG_ANEM_REGISTER_HEAT_WT, &PowerRaw)) {
-    if (version >= 1) {
-      power = PowerRaw/255.0*(4.7*4.7/8);
-     } else {
-       power = PowerRaw/10.0;
-     }
-  } else {
-    ESP_LOGW(TAG, "Error reading power.");
-    this->status_set_warning();
-    return;
-  }
-
-  float consumption;
-  if (duct_ > -0.01 && speed != -255) {
-    consumption = speed * duct_ * 0.36;
-  } else {
-    consumption = -255;
-  }
-
-      
-  if (this->heat_power_sensor_ != nullptr)
-    this->heat_power_sensor_->publish_state(power);
-  if (this->ambient_temperature_sensor_ != nullptr)
-    this->ambient_temperature_sensor_->publish_state(temp);
-  if (this->hotend_temperature_sensor_ != nullptr)
-    this->hotend_temperature_sensor_->publish_state(hot);
-  if (this->air_flow_rate_sensor_ != nullptr)
-    this->air_flow_rate_sensor_->publish_state(speed);
-  if (this->air_consumption_sensor_ != nullptr)
-    this->air_consumption_sensor_->publish_state(consumption);
-  if (this->min_air_flow_rate_sensor_ != nullptr)
-    this->min_air_flow_rate_sensor_->publish_state(min_air);
-  if (this->max_air_flow_rate_sensor_ != nullptr)
-    this->max_air_flow_rate_sensor_->publish_state(max_air);
- 
-  ESP_LOGV(TAG, "Got temperature=%.1f°C speed=%.1fm/s ", temp, speed);
-
-
-
 }
 
 }  // namespace cg_anem
