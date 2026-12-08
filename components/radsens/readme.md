@@ -1,9 +1,8 @@
 ```
 external_components:
-  - source:
-      type: local
-      path: my_components  # Укажите путь к папке, где лежат файлы radsens
-    components: [radsens]
+  - source: github://ananyevgv/esphome-components
+    components: [ radsens ]
+    refresh: 0s
 
 radsens:
   id: my_radsens
