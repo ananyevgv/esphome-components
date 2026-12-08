@@ -24,7 +24,7 @@
 | **MCP453X** | Цифровой потенциометр | [→ Перейти](/components/mcp453x) |
 | **CG-Anem** | Анемометр для Climateguard | [→ Перейти](/components/cg_anem) |
 | **LilyGo T-Battery** | Мониторинг батареи для TTGO T-Display ESP32 | [→ Перейти](/components/lilygo_t_battery) |
-| **RadSens** | Дозиметр (ионизирующее излучение) | [→ Перейти](/components/RadSens) |
+| **radsens** | Дозиметр (ионизирующее излучение) | [→ Перейти](/components/radsens) |
 | **mercury200** |  Меркурий 200.02  | [→ Перейти](/components/mercury200) |
 
 ---
