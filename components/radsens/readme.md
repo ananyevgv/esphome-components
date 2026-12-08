@@ -83,7 +83,7 @@ https://github.com/med-lasers/Dosimeter_RadSens_NarodMon
 | GPIO0 | sleep|
 | GPIO35|  wakeup|
 
-<img src="https://github.com/ananyevgv/esphome-components/blob/main/components/RadSens/dosimeter.jpg" height="300" alt="Дозимер">
+<img src="./dosimeter.jpg" height="300" alt="Дозимер">
 
 # ESPHome custom component sensor for Climateguard RadSens 1v2, 1v7, 2v7
 
