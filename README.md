@@ -27,6 +27,7 @@
 | **radsens** | Дозиметр (ионизирующее излучение) | [→ Перейти](/components/radsens) |
 | **mercury200** |  Меркурий 200.02  | [→ Перейти](/components/mercury200) |
 | **leak_ble** |  leak Ujin  | [→ Перейти](/components/leak_ble) |
+| **Ujin** |  uart Ujin dimmer  | [→ Перейти](/components/ujin) |
 
 ---
 
