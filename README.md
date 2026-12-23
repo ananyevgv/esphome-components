@@ -26,8 +26,8 @@
 | **LilyGo T-Battery** | Мониторинг батареи для TTGO T-Display ESP32 | [→ Перейти](/components/lilygo_t_battery) |
 | **radsens** | Дозиметр (ионизирующее излучение) | [→ Перейти](/components/radsens) |
 | **mercury200** |  Меркурий 200.02  | [→ Перейти](/components/mercury200) |
-| **leak_ble** |  leak Ujin  | [→ Перейти](/components/leak_ble) |
-| **Ujin** |  uart Ujin dimmer  | [→ Перейти](/components/ujin) |
+| **leak_ble** |  Ujin leak  | [→ Перейти](/components/leak_ble) |
+| **Ujin** | Ujin uart dimmer  | [→ Перейти](/components/ujin) |
 
 ---
 
