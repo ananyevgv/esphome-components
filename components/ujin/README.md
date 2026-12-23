@@ -1,4 +1,4 @@
-```
+``` yaml
 uart:
   id: uart_0
   baud_rate: 115200
@@ -186,4 +186,4 @@ button:
     button_type: load_config
     ujin_id: ujin_dimmer
 
-``` yaml
+``` 
